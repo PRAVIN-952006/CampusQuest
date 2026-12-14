@@ -1,5 +1,6 @@
 export type TabId = 'explore' | 'map' | 'eats' | 'profile' | 'admin';
 export type UserRole = 'student' | 'moderator';
+export type ThemeMode = 'day' | 'night';
 
 export interface NavItem {
   id: TabId;
@@ -20,12 +21,14 @@ interface NavbarProps {
   appName: string;
   activeTab: TabId;
   role: UserRole;
+  theme: ThemeMode;
   onNavigate: (path: `/${TabId}`) => void;
   onRoleChange: (role: UserRole) => void;
+  onToggleTheme: () => void;
 }
 
 function TabIcon({ id }: { id: TabId }) {
-  const cls = 'h-5 w-5 shrink-0';
+  const cls = 'h-4 w-4 shrink-0';
   switch (id) {
     case 'explore':
       return (
@@ -33,7 +36,7 @@ function TabIcon({ id }: { id: TabId }) {
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth="2"
+          strokeWidth="2.2"
           className={cls}
           aria-hidden="true"
         >
@@ -47,7 +50,7 @@ function TabIcon({ id }: { id: TabId }) {
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth="2"
+          strokeWidth="2.2"
           className={cls}
           aria-hidden="true"
         >
@@ -61,7 +64,7 @@ function TabIcon({ id }: { id: TabId }) {
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth="2"
+          strokeWidth="2.2"
           className={cls}
           aria-hidden="true"
         >
@@ -77,7 +80,7 @@ function TabIcon({ id }: { id: TabId }) {
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth="2"
+          strokeWidth="2.2"
           className={cls}
           aria-hidden="true"
         >
@@ -91,7 +94,7 @@ function TabIcon({ id }: { id: TabId }) {
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth="2"
+          strokeWidth="2.2"
           className={cls}
           aria-hidden="true"
         >
@@ -106,29 +109,29 @@ export default function Navbar({
   appName,
   activeTab,
   role,
+  theme,
   onNavigate,
   onRoleChange,
+  onToggleTheme,
 }: NavbarProps) {
   const visibleItems = NAV_ITEMS.filter((item) => !item.moderatorOnly || role === 'moderator');
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3 py-3 sm:px-6">
+      <header className="cq-pixel-bar sticky top-0 z-30 border-b-4">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3 py-2.5 sm:px-6">
           <a
             href="/explore"
             onClick={(e) => {
               e.preventDefault();
               onNavigate('/explore');
             }}
-            className="flex min-w-0 items-center gap-2 text-slate-900"
+            className="flex min-w-0 items-center gap-2 text-cq-ink"
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-sm font-bold text-white">
+            <span className="cq-pixel-label flex h-8 w-8 shrink-0 items-center justify-center border-2 border-cq-border bg-cq-accent text-white">
               CQ
             </span>
-            <h1 className="truncate text-base font-semibold tracking-tight sm:text-lg">
-              {appName}
-            </h1>
+            <h1 className="cq-pixel-title truncate text-[11px] sm:text-xs">{appName}</h1>
           </a>
 
           <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">
@@ -143,10 +146,10 @@ export default function Navbar({
                     e.preventDefault();
                     onNavigate(item.path);
                   }}
-                  className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                  className={`inline-flex items-center gap-1.5 border-2 px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                     isActive
-                      ? 'bg-indigo-50 text-indigo-700'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                      ? 'border-cq-border bg-cq-accent-soft text-cq-accent'
+                      : 'border-transparent text-cq-muted hover:border-cq-border hover:bg-cq-surface-subtle hover:text-cq-ink'
                   }`}
                 >
                   <TabIcon id={item.id} />
@@ -156,40 +159,52 @@ export default function Navbar({
             })}
           </nav>
 
-          <div
-            className="flex shrink-0 items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs"
-            role="group"
-            aria-label="Active role preview"
-          >
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
-              onClick={() => onRoleChange('student')}
-              className={`rounded-md px-2 py-1 font-medium transition-colors ${
-                role === 'student'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
+              onClick={onToggleTheme}
+              aria-label={theme === 'day' ? 'Switch to night theme' : 'Switch to day theme'}
+              title={theme === 'day' ? 'Switch to Night palette' : 'Switch to Day palette'}
+              className="cq-pixel-label inline-flex items-center border-2 border-cq-border bg-cq-surface-subtle px-2 py-1.5 text-cq-ink transition-colors hover:bg-cq-accent-soft"
             >
-              Student
+              {theme === 'day' ? 'NIGHT' : 'DAY'}
             </button>
-            <button
-              type="button"
-              onClick={() => onRoleChange('moderator')}
-              className={`rounded-md px-2 py-1 font-medium transition-colors ${
-                role === 'moderator'
-                  ? 'bg-indigo-600 text-white shadow-xs'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
+
+            <div
+              className="flex shrink-0 items-center border-2 border-cq-border bg-cq-surface-subtle p-0.5 text-[11px]"
+              role="group"
+              aria-label="Active role preview"
             >
-              Mod
-            </button>
+              <button
+                type="button"
+                onClick={() => onRoleChange('student')}
+                className={`px-1.5 py-1 font-semibold transition-colors sm:px-2 ${
+                  role === 'student'
+                    ? 'bg-cq-surface-elevated text-cq-ink'
+                    : 'text-cq-muted hover:text-cq-ink'
+                }`}
+              >
+                Std
+              </button>
+              <button
+                type="button"
+                onClick={() => onRoleChange('moderator')}
+                className={`px-1.5 py-1 font-semibold transition-colors sm:px-2 ${
+                  role === 'moderator'
+                    ? 'bg-cq-accent text-white'
+                    : 'text-cq-muted hover:text-cq-ink'
+                }`}
+              >
+                Mod
+              </button>
+            </div>
           </div>
         </div>
       </header>
 
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur md:hidden"
+        className="cq-pixel-bar fixed inset-x-0 bottom-0 z-30 border-t-4 md:hidden"
       >
         <div
           className={`mx-auto grid max-w-md ${
@@ -207,8 +222,10 @@ export default function Navbar({
                   e.preventDefault();
                   onNavigate(item.path);
                 }}
-                className={`flex min-w-0 flex-col items-center justify-center gap-0.5 px-1 py-2 text-[11px] font-medium transition-colors ${
-                  isActive ? 'text-indigo-600' : 'text-slate-500 hover:text-slate-900'
+                className={`flex min-w-0 flex-col items-center justify-center gap-1 border-t-2 px-1 py-2 text-[11px] font-semibold transition-colors ${
+                  isActive
+                    ? 'border-cq-accent bg-cq-accent-soft text-cq-accent'
+                    : 'border-transparent text-cq-muted hover:text-cq-ink'
                 }`}
               >
                 <TabIcon id={item.id} />

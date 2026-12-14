@@ -1,6 +1,6 @@
 import { APP_NAME } from '@campusquest/shared';
 import { useEffect, useState } from 'react';
-import Navbar, { type TabId, type UserRole } from './components/Navbar';
+import Navbar, { type TabId, type ThemeMode, type UserRole } from './components/Navbar';
 import AdminPage from './features/admin/AdminPage';
 import EatsPage from './features/eats/EatsPage';
 import ExplorePage from './features/explore/ExplorePage';
@@ -10,6 +10,7 @@ import ProfilePage from './features/profile/ProfilePage';
 interface AppProps {
   initialPath?: string;
   initialRole?: UserRole;
+  initialTheme?: ThemeMode;
 }
 
 const VALID_TABS: ReadonlySet<string> = new Set<TabId>([
@@ -19,6 +20,8 @@ const VALID_TABS: ReadonlySet<string> = new Set<TabId>([
   'profile',
   'admin',
 ]);
+
+const THEME_STORAGE_KEY = 'campusquest-theme';
 
 function resolveTab(pathname: string, role: UserRole): TabId {
   const segment = pathname.replace(/^\/+|\/+$/g, '').split('/')[0] ?? '';
@@ -41,8 +44,22 @@ function getBrowserPath(fallback?: string): string {
   return '/explore';
 }
 
-export default function App({ initialPath, initialRole = 'student' }: AppProps) {
+function getInitialTheme(fallback?: ThemeMode): ThemeMode {
+  if (fallback !== undefined) {
+    return fallback;
+  }
+  if (typeof window !== 'undefined') {
+    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === 'day' || saved === 'night') {
+      return saved;
+    }
+  }
+  return 'day';
+}
+
+export default function App({ initialPath, initialRole = 'student', initialTheme }: AppProps) {
   const [role, setRole] = useState<UserRole>(initialRole);
+  const [theme, setTheme] = useState<ThemeMode>(() => getInitialTheme(initialTheme));
   const [pathname, setPathname] = useState<string>(() => getBrowserPath(initialPath));
 
   useEffect(() => {
@@ -65,6 +82,14 @@ export default function App({ initialPath, initialRole = 'student' }: AppProps) 
     }
   }, [pathname, role]);
 
+  useEffect(() => {
+    if (typeof document === 'undefined') {
+      return;
+    }
+    document.documentElement.dataset.theme = theme;
+    window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+  }, [theme]);
+
   const activeTab = resolveTab(pathname, role);
 
   const navigate = (nextPath: `/${TabId}`) => {
@@ -81,32 +106,38 @@ export default function App({ initialPath, initialRole = 'student' }: AppProps) 
     }
   };
 
+  const handleToggleTheme = () => {
+    setTheme((prev) => (prev === 'day' ? 'night' : 'day'));
+  };
+
   const renderPage = () => {
     switch (activeTab) {
       case 'explore':
-        return <ExplorePage />;
+        return <ExplorePage onNavigate={navigate} />;
       case 'map':
         return <MapPage />;
       case 'eats':
         return <EatsPage />;
       case 'profile':
-        return <ProfilePage role={role} />;
+        return <ProfilePage role={role} theme={theme} onToggleTheme={handleToggleTheme} />;
       case 'admin':
         return <AdminPage />;
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div data-theme={theme} className="cq-shell min-h-screen transition-colors duration-200">
       <Navbar
         appName={APP_NAME}
         activeTab={activeTab}
         role={role}
+        theme={theme}
         onNavigate={navigate}
         onRoleChange={handleRoleChange}
+        onToggleTheme={handleToggleTheme}
       />
 
-      <main className="mx-auto max-w-5xl px-4 pt-5 pb-24 sm:px-6 md:pb-10">{renderPage()}</main>
+      <main className="mx-auto max-w-5xl px-3 pt-5 pb-24 sm:px-6 md:pb-12">{renderPage()}</main>
     </div>
   );
 }

@@ -1,25 +1,39 @@
-import type { UserRole } from '../../components/Navbar';
+import type { ThemeMode, UserRole } from '../../components/Navbar';
+import RetroButton from '../../components/RetroButton';
+import RetroCard from '../../components/RetroCard';
 
 interface ProfilePageProps {
   role: UserRole;
+  theme?: ThemeMode;
+  onToggleTheme?: () => void;
 }
 
-export default function ProfilePage({ role }: ProfilePageProps) {
+export default function ProfilePage({ role, theme = 'day', onToggleTheme }: ProfilePageProps) {
   return (
-    <section className="space-y-4">
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-        <span className="inline-flex rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-700">
-          /profile
-        </span>
-        <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-900">Explorer Profile</h2>
-        <p className="mt-1 text-sm text-slate-600">
+    <section className="space-y-6">
+      <RetroCard title="PLAYER CARD" variant="gold">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="cq-badge cq-badge--route">/profile</span>
+          <span className="cq-badge cq-badge--xp">LVL 3 • 320 XP</span>
+        </div>
+        <h2 className="cq-pixel-title mt-4 text-sm text-cq-ink sm:text-base">Explorer Profile</h2>
+        <p className="mt-2 text-sm text-cq-muted">
           Track earned XP, discovered campus pins, and saved food spots.
         </p>
-        <div className="mt-4 inline-flex items-center gap-2 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700">
-          <span>Active Role:</span>
-          <span className="font-semibold capitalize text-indigo-700">{role}</span>
+
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <div className="inline-flex items-center gap-2 border-2 border-cq-border bg-cq-surface-subtle px-3 py-1.5 text-xs font-semibold text-cq-ink">
+            <span>Active Role:</span>
+            <span className="capitalize text-cq-accent">{role}</span>
+          </div>
+
+          {onToggleTheme ? (
+            <RetroButton variant="primary" size="sm" onClick={onToggleTheme}>
+              Palette: {theme === 'day' ? 'Day' : 'Night'}
+            </RetroButton>
+          ) : null}
         </div>
-      </div>
+      </RetroCard>
     </section>
   );
 }
