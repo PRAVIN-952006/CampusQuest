@@ -125,6 +125,7 @@ export function TagSelector({
         aria-labelledby={labelId}
         aria-describedby={describedBy}
         aria-invalid={hasError ? true : undefined}
+        aria-required={required ? true : undefined}
         className={[
           'flex flex-wrap gap-2 min-w-0 w-full p-2.5 border-[3px]',
           hasError
@@ -176,6 +177,12 @@ export function TagSelector({
           );
         })}
       </div>
+
+      {atLimit && typeof maxSelected === 'number' ? (
+        <span className="sr-only" aria-live="polite">
+          Maximum of {maxSelected} tags selected
+        </span>
+      ) : null}
 
       {error ? (
         <p

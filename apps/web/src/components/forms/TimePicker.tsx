@@ -46,6 +46,7 @@ export const TimePicker = forwardRef<HTMLInputElement, TimePickerProps>(function
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const internalInputRef = useRef<HTMLInputElement | null>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const [draft, setDraft] = useState(value);
   const [localError, setLocalError] = useState<string | undefined>(undefined);
@@ -69,6 +70,11 @@ export const TimePicker = forwardRef<HTMLInputElement, TimePickerProps>(function
     document.addEventListener('mousedown', handleOutsidePointer);
     return () => document.removeEventListener('mousedown', handleOutsidePointer);
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || activeIndex < 0) return;
+    optionRefs.current[activeIndex]?.scrollIntoView?.({ block: 'nearest' });
+  }, [isOpen, activeIndex]);
 
   const effectiveError = error ?? localError;
   const hasError = Boolean(effectiveError);
@@ -272,6 +278,7 @@ export const TimePicker = forwardRef<HTMLInputElement, TimePickerProps>(function
           <button
             type="button"
             aria-label={`Clear ${label}`}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={handleClear}
             className="shrink-0 inline-flex items-center justify-center w-8 h-9 text-xs font-bold text-[var(--muted)] hover:text-[var(--closed-red)] focus-visible:outline-[3px] focus-visible:outline-[var(--focus)] focus-visible:outline-offset-[-2px] cursor-pointer"
           >
@@ -285,6 +292,7 @@ export const TimePicker = forwardRef<HTMLInputElement, TimePickerProps>(function
           aria-label={`Toggle ${label} list`}
           aria-expanded={isOpen}
           aria-controls={listboxId}
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => (isOpen ? setIsOpen(false) : openMenu())}
           className={[
             'shrink-0 inline-flex items-center justify-center w-9 h-9 border-l-2 border-[var(--pixel)]',
@@ -314,6 +322,9 @@ export const TimePicker = forwardRef<HTMLInputElement, TimePickerProps>(function
             return (
               <button
                 key={slot}
+                ref={(el) => {
+                  optionRefs.current[idx] = el;
+                }}
                 id={`${listboxId}-opt-${idx}`}
                 type="button"
                 role="option"

@@ -260,8 +260,55 @@ describe('TimePicker', () => {
     expect(slots[47]).toBe('23:30');
     expect(slots.every((slot) => isValidTime24(slot))).toBe(true);
 
+    const quarterHourSlots = generateTimeSlots(15);
+    expect(quarterHourSlots).toHaveLength(96);
+    expect(quarterHourSlots[1]).toBe('00:15');
+    expect(quarterHourSlots[95]).toBe('23:45');
+
     expect(stepTime24('23:30', 30)).toBe('00:00');
     expect(stepTime24('00:00', -30)).toBe('23:30');
     expect(stepTime24('', 30)).toBe('09:30');
+  });
+
+  it('respects clearable={false} and renders TagSelector error, required, and cap live region', () => {
+    const nonClearableHtml = renderToStaticMarkup(
+      <TimePicker
+        id="fixed-time"
+        label="Fixed Time"
+        value="10:00"
+        onChange={() => {}}
+        clearable={false}
+      />,
+    );
+    expect(nonClearableHtml).not.toContain('aria-label="Clear Fixed Time"');
+
+    const tagErrorHtml = renderToStaticMarkup(
+      <TagSelector
+        id="req-tags"
+        label="Category"
+        options={['Chai', 'Snacks']}
+        value={[]}
+        onChange={() => {}}
+        required
+        error="Pick at least one tag"
+      />,
+    );
+    expect(tagErrorHtml).toContain('aria-invalid="true"');
+    expect(tagErrorHtml).toContain('aria-required="true"');
+    expect(tagErrorHtml).toContain('role="alert"');
+    expect(tagErrorHtml).toContain('Pick at least one tag');
+
+    const capHtml = renderToStaticMarkup(
+      <TagSelector
+        id="cap-tags"
+        label="Cap"
+        options={['A', 'B']}
+        value={['A']}
+        onChange={() => {}}
+        maxSelected={1}
+      />,
+    );
+    expect(capHtml).toContain('aria-live="polite"');
+    expect(capHtml).toContain('Maximum of 1 tags selected');
   });
 });
