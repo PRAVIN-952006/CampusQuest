@@ -44,9 +44,11 @@ describe('mock places', () => {
   });
 
   it('distinguishes missing hours from a full day', () => {
-    const centre = bySlug('iiita-health-centre');
-    expect(getPlaceStatus(centre, { day: 0, time: '23:59' })).toBe('Open');
-    expect(getPlaceStatus(centre, { day: 1, time: '00:00' })).toBe('Hours unlisted');
+    const sundayOnly = {
+      hours: [{ dayOfWeek: 0, openTime: '00:00', closeTime: '23:59', crossesMidnight: false }],
+    };
+    expect(getPlaceStatus(sundayOnly, { day: 0, time: '23:59' })).toBe('Open');
+    expect(getPlaceStatus(sundayOnly, { day: 1, time: '00:00' })).toBe('Hours unlisted');
   });
 });
 
@@ -160,5 +162,14 @@ describe('getPlaceStatus edge cases', () => {
     expect(getPlaceStatus({ hours: [] }, { day: 1, time: '12:00' })).toBe('Hours unlisted');
     expect(getPlaceStatus(saturdayNight, { day: 7, time: '12:00' })).toBe('Hours unlisted');
     expect(getPlaceStatus(saturdayNight, { day: 1, time: 'invalid' })).toBe('Hours unlisted');
+  });
+});
+
+describe('IIITA Health Centre hours', () => {
+  it('is open every day of the week', () => {
+    const centre = mockPlaces.find((place) => place.slug === 'iiita-health-centre')!;
+    for (let day = 0; day < 7; day++) {
+      expect(getPlaceStatus(centre, { day, time: '12:00' })).toBe('Open');
+    }
   });
 });
