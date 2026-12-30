@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render } from '@testing-library/react';
 import { PLACE_CATEGORIES } from '@campusquest/shared';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatPriceRange, getPlaceStatus, mockPlaces } from '../../lib/mockPlaces';
 import {
@@ -114,8 +114,8 @@ vi.mock('leaflet', () => ({
   },
 }));
 
-vi.mock('react-leaflet', () => {
-  const React = require('react') as typeof import('react');
+vi.mock('react-leaflet', async () => {
+  const React = await import('react');
 
   const Marker = React.forwardRef(function MockMarker(
     {
@@ -129,7 +129,7 @@ vi.mock('react-leaflet', () => {
       eventHandlers?: { add?: (event: { target: { getElement: () => HTMLElement | null } }) => void };
       children?: ReactNode;
     },
-    ref: React.Ref<{ getElement: () => HTMLElement | null }>,
+    ref: Ref<{ getElement: () => HTMLElement | null }>,
   ) {
     const hostRef = React.useRef<HTMLDivElement | null>(null);
 
