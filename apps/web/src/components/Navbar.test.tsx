@@ -100,10 +100,22 @@ describe('Navbar', () => {
     expect(playSfx).toHaveBeenCalledWith('click');
 
     onNavigate.mockClear();
-    fireEvent.click(mapLink, { ctrlKey: true });
-    fireEvent.click(mapLink, { metaKey: true });
-    fireEvent.click(mapLink, { shiftKey: true });
-    fireEvent.click(mapLink, { altKey: true });
+    for (const modifier of [
+      { ctrlKey: true },
+      { metaKey: true },
+      { shiftKey: true },
+      { altKey: true },
+    ]) {
+      let defaultPreventedByHandler = true;
+      const captureResult = (event: MouseEvent) => {
+        defaultPreventedByHandler = event.defaultPrevented;
+        // Prevent jsdom's unimplemented navigation warning after asserting Navbar left it unhandled.
+        event.preventDefault();
+      };
+      document.addEventListener('click', captureResult, { once: true });
+      fireEvent.click(mapLink, modifier);
+      expect(defaultPreventedByHandler).toBe(false);
+    }
     expect(onNavigate).not.toHaveBeenCalled();
   });
 
