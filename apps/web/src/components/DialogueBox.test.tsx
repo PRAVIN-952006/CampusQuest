@@ -240,4 +240,35 @@ describe('DialogueBox interactions & keyboard accessibility (RTL)', () => {
     await user.click(screen.getByRole('button', { name: 'Close dialogue' }));
     expect(onClose).toHaveBeenCalledTimes(2);
   });
+
+  it('focuses the last option on ArrowUp and the first on ArrowDown when no option is focused', async () => {
+    const user = userEvent.setup();
+    stubReducedMotion(true);
+
+    renderDom(
+      <DialogueBox
+        speakerName="Raghav"
+        portraitUrl="/chai.png"
+        lines={['Pick one']}
+        choices={[
+          { label: 'Choice One', onSelect: vi.fn() },
+          { label: 'Choice Two', onSelect: vi.fn() },
+        ]}
+        actions={[{ label: 'Leave', onSelect: vi.fn() }]}
+        onClose={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Next line' }));
+
+    const firstChoice = screen.getByRole('button', { name: 'Choice One' });
+    const leaveAction = screen.getByRole('button', { name: 'Leave' });
+
+    await user.keyboard('{ArrowUp}');
+    expect(document.activeElement).toBe(leaveAction);
+
+    screen.getByRole('button', { name: 'Close dialogue' }).focus();
+    await user.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(firstChoice);
+  });
 });
