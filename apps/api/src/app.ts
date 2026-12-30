@@ -75,6 +75,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
 
   await app.register(oauthRoutes, {
     prefix: '/api/auth',
+    allowedOrigins: origins,
   });
 
   await app.register(placesRoutes, {

@@ -258,4 +258,69 @@ describe('OAuth authentication', () => {
     expect(response.statusCode).toBe(400);
     expect(prisma.profile.upsert).not.toHaveBeenCalled();
   });
+
+  it('redirects OAuth callbacks to buildApp corsOrigin instead of stale process env', async () => {
+    const customApp = await buildApp({
+      logger: false,
+      corsOrigin: 'https://campus.example.com, https://staging.example.com',
+    });
+
+    try {
+      const startRes = await customApp.inject({ url: '/api/auth/github' });
+      expect(startRes.statusCode).toBe(302);
+      const state = new URL(String(startRes.headers.location)).searchParams.get('state');
+      const cookie = String(startRes.headers['set-cookie']).split(';')[0] ?? '';
+
+      mockResponse({ access_token: 'test-token' });
+      mockResponse({
+        id: 12345,
+        login: 'test-student',
+        name: 'Test Student',
+        avatar_url: null,
+      });
+      mockResponse([{ email: 'student@example.com', primary: true, verified: true }]);
+
+      const response = await customApp.inject({
+        url: `/api/auth/github/callback?code=test&state=${state}`,
+        headers: { cookie },
+      });
+
+      expect(response.statusCode).toBe(302);
+      expect(response.headers.location).toBe('https://campus.example.com/explore');
+    } finally {
+      await customApp.close();
+    }
+  });
+
+  it('does not set a session cookie on error when frontend redirect URL is invalid', async () => {
+    vi.stubEnv('CORS_ORIGIN', 'not-a-valid-origin');
+
+    const badApp = await buildApp({ logger: false });
+    try {
+      const startRes = await badApp.inject({ url: '/api/auth/github' });
+      expect(startRes.statusCode).toBe(302);
+      const state = new URL(String(startRes.headers.location)).searchParams.get('state');
+      const cookie = String(startRes.headers['set-cookie']).split(';')[0] ?? '';
+
+      mockResponse({ access_token: 'test-token' });
+      mockResponse({
+        id: 12345,
+        login: 'test-student',
+        name: 'Test Student',
+        avatar_url: null,
+      });
+      mockResponse([{ email: 'student@example.com', primary: true, verified: true }]);
+
+      const response = await badApp.inject({
+        url: `/api/auth/github/callback?code=test&state=${state}`,
+        headers: { cookie },
+      });
+
+      expect(response.statusCode).toBe(500);
+      expect(String(response.headers['set-cookie'] ?? '')).not.toContain('campusquest_session=');
+      expect(prisma.profile.upsert).not.toHaveBeenCalled();
+    } finally {
+      await badApp.close();
+    }
+  });
 });
