@@ -276,3 +276,86 @@ describe('getNextStatusChange (IST UTC+5:30)', () => {
     expect(getNextStatusChange(hours, new Date(isoUtc))).toBe(expected);
   });
 });
+
+describe('hours formatting, date inputs, and boundary validation', () => {
+  it('formats 12-hour IST clock boundaries with zero-padded minutes', () => {
+    const schedule: PlaceHours = [
+      { dayOfWeek: 1, openTime: '00:05', closeTime: '11:59', crossesMidnight: false },
+      { dayOfWeek: 1, openTime: '12:00', closeTime: '12:05', crossesMidnight: false },
+      { dayOfWeek: 1, openTime: '23:00', closeTime: '23:59', crossesMidnight: false },
+    ];
+    // Mon 00:00 IST -> Sun 18:30Z
+    expect(getNextStatusChange(schedule, '2026-12-20T18:30:00Z')).toBe('Opens at 12:05 AM');
+    // Mon 00:05 IST -> Sun 18:35Z
+    expect(getNextStatusChange(schedule, '2026-12-20T18:35:00Z')).toBe('Closes at 11:59 AM');
+    // Mon 11:59 IST -> Mon 06:29Z
+    expect(getNextStatusChange(schedule, '2026-12-21T06:29:00Z')).toBe('Opens at 12:00 PM');
+    // Mon 12:00 IST -> Mon 06:30Z
+    expect(getNextStatusChange(schedule, '2026-12-21T06:30:00Z')).toBe('Closes at 12:05 PM');
+    // Mon 23:00 IST -> Mon 17:30Z
+    expect(getNextStatusChange(schedule, '2026-12-21T17:30:00Z')).toBe('Closes at 11:59 PM');
+  });
+
+  it('produces identical results for Date objects, ISO strings with offsets, and epoch ms', () => {
+    const schedule: PlaceHours = [
+      { dayOfWeek: 1, openTime: '09:00', closeTime: '17:00', crossesMidnight: false },
+    ];
+    const utcDate = new Date('2026-12-21T04:30:00Z'); // Mon 10:00 IST
+    const offsetIso = '2026-12-20T23:30:00-05:00'; // Same instant
+    const epochMs = utcDate.getTime();
+
+    expect(isOpenAt(schedule, utcDate)).toBe(true);
+    expect(isOpenAt(schedule, offsetIso)).toBe(true);
+    expect(isOpenAt(schedule, epochMs)).toBe(true);
+
+    expect(getNextStatusChange(schedule, utcDate)).toBe('Closes at 5:00 PM');
+    expect(getNextStatusChange(schedule, offsetIso)).toBe('Closes at 5:00 PM');
+    expect(getNextStatusChange(schedule, epochMs)).toBe('Closes at 5:00 PM');
+  });
+
+  it('handles null, undefined, and equal open/close windows safely', () => {
+    const ref = '2026-12-21T06:30:00Z';
+    expect(isOpenAt(null, ref)).toBe(false);
+    expect(isOpenAt(undefined, ref)).toBe(false);
+    expect(getNextStatusChange(null, ref)).toBeNull();
+    expect(getNextStatusChange(undefined, ref)).toBeNull();
+
+    const zeroWidth: PlaceHours = [
+      { dayOfWeek: 1, openTime: '10:00', closeTime: '10:00', crossesMidnight: false },
+    ];
+    expect(isOpenAt(zeroWidth, ref)).toBe(false);
+    expect(getNextStatusChange(zeroWidth, ref)).toBeNull();
+  });
+
+  it('formats multi-day continuous windows with closing day name when > 24h remain', () => {
+    const twoDaySpan: PlaceHours = [
+      { dayOfWeek: 1, openTime: '00:00', closeTime: '23:59', crossesMidnight: false },
+      { dayOfWeek: 2, openTime: '00:00', closeTime: '18:00', crossesMidnight: false },
+    ];
+    // Mon 08:00 IST -> Mon 02:30Z (34 hours remaining until Tue 6:00 PM)
+    expect(isOpenAt(twoDaySpan, '2026-12-21T02:30:00Z')).toBe(true);
+    expect(getNextStatusChange(twoDaySpan, '2026-12-21T02:30:00Z')).toBe('Closes Tue at 6:00 PM');
+  });
+
+  it('throws RangeError for invalid dates, dayOfWeek, and malformed 24-hour times', () => {
+    const valid: PlaceHours = [
+      { dayOfWeek: 1, openTime: '09:00', closeTime: '17:00', crossesMidnight: false },
+    ];
+    expect(() => isOpenAt(valid, 'not-a-date')).toThrow(RangeError);
+    expect(() => isOpenAt(valid, Number.NaN)).toThrow(RangeError);
+    expect(() => getNextStatusChange(valid, new Date('invalid'))).toThrow(RangeError);
+
+    expect(() =>
+      isOpenAt([{ dayOfWeek: 7, openTime: '09:00', closeTime: '17:00', crossesMidnight: false }], '2026-12-21T06:30:00Z'),
+    ).toThrow(RangeError);
+    expect(() =>
+      isOpenAt([{ dayOfWeek: -1, openTime: '09:00', closeTime: '17:00', crossesMidnight: false }], '2026-12-21T06:30:00Z'),
+    ).toThrow(RangeError);
+    expect(() =>
+      isOpenAt([{ dayOfWeek: 1, openTime: '24:00', closeTime: '23:59', crossesMidnight: false }], '2026-12-21T06:30:00Z'),
+    ).toThrow(RangeError);
+    expect(() =>
+      isOpenAt([{ dayOfWeek: 1, openTime: '09:00', closeTime: '12:60', crossesMidnight: false }], '2026-12-21T06:30:00Z'),
+    ).toThrow(RangeError);
+  });
+});

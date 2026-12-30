@@ -191,29 +191,70 @@ export const mockPlaces: Place[] = [
   },
 ];
 
-export function formatPriceRange(place: Place): string {
-  if (!place.items.length) {
-    return place.avgCostForTwo === 0 ? 'Free' : `₹${place.avgCostForTwo} for two`;
+const TIME_24H_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+export function formatPriceRange(place: Place | null | undefined): string {
+  if (!place) return 'Price unavailable';
+
+  const prices = Array.isArray(place.items)
+    ? place.items
+        .map((item) => item?.priceInr)
+        .filter(
+          (price): price is number =>
+            typeof price === 'number' && Number.isFinite(price) && price >= 0,
+        )
+    : [];
+
+  if (prices.length > 0) {
+    const low = Math.min(...prices);
+    const high = Math.max(...prices);
+    if (high === 0) return 'Free';
+    return low === high ? `₹${low}` : `₹${low}–₹${high}`;
   }
 
-  const prices = place.items.map((item) => item.priceInr);
-  const low = Math.min(...prices);
-  const high = Math.max(...prices);
-  return low === high ? `₹${low}` : `₹${low}–₹${high}`;
+  if (
+    typeof place.avgCostForTwo !== 'number' ||
+    !Number.isFinite(place.avgCostForTwo) ||
+    place.avgCostForTwo < 0
+  ) {
+    return 'Price unavailable';
+  }
+
+  return place.avgCostForTwo === 0 ? 'Free' : `₹${place.avgCostForTwo} for two`;
 }
 
 // Local mode shows a sample evening, not live opening hours.
 const sampleTime = { day: 1, time: '21:30' };
 export const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-export function formatTime(time: string) {
-  const hour = Number(time.slice(0, 2));
-  return `${hour % 12 || 12}${time.slice(2)} ${hour < 12 ? 'AM' : 'PM'}`;
+export function formatTime(time: string | null | undefined): string {
+  if (typeof time !== 'string') return '';
+  const match = TIME_24H_RE.exec(time.trim());
+  if (!match) return '';
+  const hour = Number(match[1]);
+  const minutes = match[2];
+  return `${hour % 12 || 12}:${minutes} ${hour < 12 ? 'AM' : 'PM'}`;
 }
 
 export const sampleTimeLabel = `Sample · ${days[sampleTime.day]}, ${formatTime(sampleTime.time)} IST`;
 
-export function getPlaceStatus({ hours }: Place, { day, time } = sampleTime) {
+export function getPlaceStatus(
+  place: Pick<Place, 'hours'> | null | undefined,
+  { day, time } = sampleTime,
+) {
+  if (
+    !place ||
+    !Array.isArray(place.hours) ||
+    !Number.isInteger(day) ||
+    day < 0 ||
+    day > 6 ||
+    typeof time !== 'string' ||
+    !TIME_24H_RE.test(time)
+  ) {
+    return 'Hours unlisted';
+  }
+
+  const { hours } = place;
   const yesterday = hours.find((row) => row.dayOfWeek === (day + 6) % 7);
   if (yesterday?.crossesMidnight && !yesterday.isClosed && time < yesterday.closeTime) {
     return 'Open';
