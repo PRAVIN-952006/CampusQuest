@@ -138,7 +138,11 @@ export default function App({ initialPath, initialRole = 'student' }: AppProps) 
     setPathname(nextPath);
     if (typeof window !== 'undefined' && window.location.pathname !== nextPath) {
       window.scrollTo(0, 0);
-      window.history.pushState(null, '', nextPath);
+      const isSharedFilterSwitch =
+        (window.location.pathname === '/eats' || window.location.pathname === '/map') &&
+        (nextPath === '/eats' || nextPath === '/map');
+      const nextUrl = isSharedFilterSwitch ? `${nextPath}${window.location.search}` : nextPath;
+      window.history.pushState(null, '', nextUrl);
     }
   };
 

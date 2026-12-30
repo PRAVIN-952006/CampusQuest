@@ -6,9 +6,12 @@ import { MapContainer, TileLayer } from 'react-leaflet';
 import compass from '../../../../../assets/sprites/explorer-compass.png';
 import CampusBanner from '../../components/CampusBanner';
 import RetroCard from '../../components/RetroCard';
+import EmptyStateCard from '../../components/ui/EmptyStateCard';
 import { playSfx } from '../../lib/audio';
 import { mockPlaces, type Place } from '../../lib/mockPlaces';
+import FilterBar from '../eats/FilterBar';
 import PlaceDetailSheet from '../eats/PlaceDetailSheet';
+import { usePlaceFilters } from '../eats/usePlaceFilters';
 import '../eats/eats.css';
 import CategoryMarker from './CategoryMarker';
 import {
@@ -33,7 +36,18 @@ export default function MapPage(_props: MapPageProps) {
   const mapRef = useRef<LeafletMap | null>(null);
   const sheet = useRef<HTMLDialogElement>(null);
 
-  const places = useMemo(() => getMappablePlaces(mockPlaces), []);
+  const mappablePlaces = useMemo(() => getMappablePlaces(mockPlaces), []);
+  const {
+    filters,
+    filteredPlaces,
+    activeFilterCount,
+    setQuery,
+    setCategory,
+    setMaxPrice,
+    setMinRating,
+    setTime,
+    clearFilters,
+  } = usePlaceFilters(mappablePlaces);
 
   function showPlace(place: Place) {
     // Match EatsPage: commit the selected place so the native dialog has its title before focus.
@@ -59,50 +73,77 @@ export default function MapPage(_props: MapPageProps) {
     }
   }
 
+  function handleEmptyReset() {
+    playSfx('click');
+    clearFilters();
+  }
+
   return (
     <section aria-labelledby="map-controls-label">
       <CampusBanner icon={compass} title="Interactive Campus Map">
         Explore IIIT Allahabad and Jhalwa spots. Click any pin for prices, hours and details.
       </CampusBanner>
 
-      <div
-        role="group"
-        aria-labelledby="map-controls-label"
-        className="mb-4 flex flex-wrap items-center gap-2"
-      >
-        <span id="map-controls-label" className="sr-only">
-          Map quick navigation
-        </span>
-        {QUICK_JUMP_TARGETS.map((target) => (
-          <button
-            key={target.id}
-            type="button"
-            aria-pressed={activeJump === target.id}
-            onClick={() => handleQuickJump(target)}
-            className="map-pill font-pixel"
-          >
-            {target.label}
-          </button>
-        ))}
+      <FilterBar
+        idPrefix="map"
+        className="mb-4"
+        filters={filters}
+        activeFilterCount={activeFilterCount}
+        onQueryChange={setQuery}
+        onCategoryChange={setCategory}
+        onMaxPriceChange={setMaxPrice}
+        onMinRatingChange={setMinRating}
+        onTimeChange={setTime}
+        onClearFilters={clearFilters}
+      />
+
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div
+          role="group"
+          aria-labelledby="map-controls-label"
+          className="flex flex-wrap items-center gap-2"
+        >
+          <span id="map-controls-label" className="sr-only">
+            Map quick navigation
+          </span>
+          {QUICK_JUMP_TARGETS.map((target) => (
+            <button
+              key={target.id}
+              type="button"
+              aria-pressed={activeJump === target.id}
+              onClick={() => handleQuickJump(target)}
+              className="map-pill font-pixel"
+            >
+              {target.label}
+            </button>
+          ))}
+        </div>
+        <p role="status" className="text-sm font-bold text-muted">
+          {filteredPlaces.length} {filteredPlaces.length === 1 ? 'pin' : 'pins'}
+        </p>
       </div>
 
-      <RetroCard className="map-frame p-0">
-        <div className="campus-map">
-          <MapContainer
-            ref={mapRef}
-            center={[CAMPUS_VIEW.lat, CAMPUS_VIEW.lng]}
-            zoom={CAMPUS_VIEW.zoom}
-            minZoom={MAP_MIN_ZOOM}
-            maxZoom={MAP_MAX_ZOOM}
-            scrollWheelZoom
-          >
-            <TileLayer url={OSM_TILE_URL} attribution={OSM_ATTRIBUTION} maxZoom={MAP_MAX_ZOOM} />
-            {places.map((place) => (
-              <CategoryMarker key={place.slug} place={place} onSelectPlace={showPlace} />
-            ))}
-          </MapContainer>
-        </div>
-      </RetroCard>
+      {filteredPlaces.length ? (
+        <RetroCard className="map-frame p-0">
+          <div className="campus-map">
+            <MapContainer
+              ref={mapRef}
+              center={[CAMPUS_VIEW.lat, CAMPUS_VIEW.lng]}
+              zoom={CAMPUS_VIEW.zoom}
+              minZoom={MAP_MIN_ZOOM}
+              maxZoom={MAP_MAX_ZOOM}
+              scrollWheelZoom
+            >
+              <TileLayer url={OSM_TILE_URL} attribution={OSM_ATTRIBUTION} maxZoom={MAP_MAX_ZOOM} />
+              {filteredPlaces.map((place) => (
+                <CategoryMarker key={place.slug} place={place} onSelectPlace={showPlace} />
+              ))}
+            </MapContainer>
+          </div>
+        </RetroCard>
+      ) : (
+        <EmptyStateCard view="map" actionLabel="Clear Filters" onAction={handleEmptyReset} />
+      )}
 
       <PlaceDetailSheet ref={sheet} place={selected} />
     </section>
