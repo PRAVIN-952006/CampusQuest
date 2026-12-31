@@ -37,14 +37,33 @@ function matchesState(expected: string, actual: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-function frontendUrl(): string {
+export interface OAuthRoutesOptions {
+  allowedOrigins?: readonly string[];
+}
+
+function frontendUrl(options: OAuthRoutesOptions): string {
   return (
-    process.env.CORS_ORIGIN ?? 'http://localhost:5173'
-  ).split(',')[0]?.trim() || 'http://localhost:5173';
+    options.allowedOrigins?.[0]?.trim() ||
+    process.env.CORS_ORIGIN?.split(',')[0]?.trim() ||
+    'http://localhost:5173'
+  );
+}
+
+function resolveExploreRedirect(options: OAuthRoutesOptions): string | null {
+  try {
+    const url = new URL('/explore', frontendUrl(options));
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+      return null;
+    }
+    return url.toString();
+  } catch {
+    return null;
+  }
 }
 
 export async function oauthRoutes(
   app: FastifyInstance,
+  options: OAuthRoutesOptions = {},
 ): Promise<void> {
   app.addHook('onRequest', async (_request, reply) => {
     reply.header('Cache-Control', 'no-store');
@@ -147,6 +166,15 @@ export async function oauthRoutes(
         });
       }
 
+      const redirectUrl = resolveExploreRedirect(options);
+
+      if (!redirectUrl) {
+        request.log.error('Invalid OAuth frontend redirect origin configuration');
+        return reply.code(500).send({
+          error: 'OAuth configuration error',
+        });
+      }
+
       const token = await exchangeOAuthCode(
         provider,
         code,
@@ -162,9 +190,7 @@ export async function oauthRoutes(
 
       setSession(reply, profile.id);
 
-      return reply.redirect(
-        new URL('/explore', frontendUrl()).toString(),
-      );
+      return reply.redirect(redirectUrl);
     } catch (error) {
       request.log.error(error, 'OAuth callback failed');
       return reply.code(400).send({
