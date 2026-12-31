@@ -296,4 +296,30 @@ describe('Places API', () => {
       { ...places[1], averageRating: null },
     ]);
   });
+
+  it('treats empty or whitespace-only search query as unfiltered instead of 400', async () => {
+    vi.mocked(prisma.place.findMany).mockResolvedValue([]);
+
+    for (const url of ['/api/places?search=', '/api/places?search=%20%20%20']) {
+      const response = await app.inject({
+        method: 'GET',
+        url,
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual([]);
+      expect(prisma.place.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: { status: 'approved' },
+        }),
+      );
+    }
+
+    const tooLong = await app.inject({
+      method: 'GET',
+      url: `/api/places?search=${'a'.repeat(101)}`,
+    });
+
+    expect(tooLong.statusCode).toBe(400);
+  });
 });
