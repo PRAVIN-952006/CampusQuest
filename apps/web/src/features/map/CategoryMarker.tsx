@@ -1,5 +1,5 @@
-import L from 'leaflet';
-import { useMemo } from 'react';
+import L, { type Marker as LeafletMarker } from 'leaflet';
+import { useEffect, useMemo, useRef } from 'react';
 import { Marker, Popup } from 'react-leaflet';
 import { formatPriceRange, getPlaceStatus, type Place } from '../../lib/mockPlaces';
 import { buildCategoryMarkerHtml, getMarkerAriaLabel } from './mapHelpers';
@@ -16,6 +16,7 @@ export interface CategoryMarkerProps {
 }
 
 export default function CategoryMarker({ place, onSelectPlace }: CategoryMarkerProps) {
+  const markerRef = useRef<LeafletMarker | null>(null);
   const ariaLabel = getMarkerAriaLabel(place);
   const status = getPlaceStatus(place);
   const priceRange = formatPriceRange(place);
@@ -34,8 +35,14 @@ export default function CategoryMarker({ place, onSelectPlace }: CategoryMarkerP
     [place.category],
   );
 
+  // Re-sync the DOM aria-label when place metadata changes or Leaflet swaps the icon element.
+  useEffect(() => {
+    markerRef.current?.getElement()?.setAttribute('aria-label', ariaLabel);
+  }, [ariaLabel, icon]);
+
   return (
     <Marker
+      ref={markerRef}
       position={[place.latitude, place.longitude]}
       icon={icon}
       title={place.name}
