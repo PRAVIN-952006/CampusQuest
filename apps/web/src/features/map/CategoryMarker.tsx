@@ -1,5 +1,6 @@
+import { FilterTime } from '../eats/usePlaceFilters';
 import L from 'leaflet';
-import { useMemo } from 'react';
+import { useContext, useMemo } from 'react';
 import { Marker, Popup } from 'react-leaflet';
 import { formatPriceRange, getPlaceStatus, type Place } from '../../lib/mockPlaces';
 import { buildCategoryMarkerHtml, getMarkerAriaLabel } from './mapHelpers';
@@ -17,7 +18,7 @@ export interface CategoryMarkerProps {
 
 export default function CategoryMarker({ place, onSelectPlace }: CategoryMarkerProps) {
   const ariaLabel = getMarkerAriaLabel(place);
-  const status = getPlaceStatus(place);
+  const status = useContext(FilterTime) ? 'Open' : getPlaceStatus(place);
   const priceRange = formatPriceRange(place);
 
   // Memoize the divIcon so Leaflet doesn't rebuild the DOM icon on unrelated re-renders.
@@ -56,6 +57,11 @@ export default function CategoryMarker({ place, onSelectPlace }: CategoryMarkerP
         <div className="campus-popup-body" data-place-category={place.category}>
           <div className="campus-popup-meta">
             <span className="place-category">{place.category}</span>
+            {place.averageRating != null && (
+              <span aria-label={`Rating ${place.averageRating} out of 5`}>
+                ★ {place.averageRating}
+              </span>
+            )}
             <span className={`font-bold ${statusColors[status]}`}>
               <span className="mr-1 inline-block size-2 bg-current align-middle" />
               {status}
