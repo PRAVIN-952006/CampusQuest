@@ -1,135 +1,71 @@
 import { PLACE_CATEGORIES } from '@campusquest/shared';
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { TimePicker } from '../../components/forms';
 import { playSfx } from '../../lib/audio';
 import {
+  countActiveFilters,
   PRESET_3AM,
-  PRICE_PRESETS,
-  RATING_PRESETS,
-  STRICT_TIME_RE,
-  type PlaceCategoryFilter,
   type PlaceFilters,
-  type TimeFilterValue,
+  type usePlaceFilters,
 } from './usePlaceFilters';
 
-export interface FilterBarProps {
-  filters: PlaceFilters;
-  activeFilterCount: number;
-  onQueryChange: (q: string) => void;
-  onCategoryChange: (category: PlaceCategoryFilter) => void;
-  onMaxPriceChange: (maxPrice: number | null) => void;
-  onMinRatingChange: (minRating: number | null) => void;
-  onTimeChange: (time: TimeFilterValue) => void;
-  onClearFilters: () => void;
-  idPrefix?: string;
-  className?: string;
+type FilterBarProps = ReturnType<typeof usePlaceFilters>['controls'] & { className?: string };
+
+function FilterGroup({ label, children }: { label: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <div
+      role="group"
+      aria-labelledby={id}
+      className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2"
+    >
+      <span id={id} className="font-pixel text-[0.6rem] leading-snug whitespace-nowrap text-muted">
+        {label}
+      </span>
+      <div className="flex min-w-0 flex-wrap gap-1.5">{children}</div>
+    </div>
+  );
 }
 
-const CATEGORY_OPTIONS: readonly { label: string; value: PlaceCategoryFilter }[] = [
-  { label: 'All', value: 'all' },
-  ...PLACE_CATEGORIES.map((category) => ({ label: category, value: category })),
-];
-
-function isCustomTimeValue(time: TimeFilterValue): boolean {
-  return time !== 'any' && time !== 'now' && time !== PRESET_3AM && STRICT_TIME_RE.test(time);
-}
+const categories = ['all', ...PLACE_CATEGORIES] as const;
+const hours = [
+  ['any', 'Any Time'],
+  ['now', 'Open Now'],
+  [PRESET_3AM, 'Open at 3 AM'],
+] as const;
 
 export default function FilterBar({
   filters,
-  activeFilterCount,
-  onQueryChange,
-  onCategoryChange,
-  onMaxPriceChange,
-  onMinRatingChange,
-  onTimeChange,
-  onClearFilters,
-  idPrefix,
-  className,
+  update,
+  clearFilters,
+  searchRef,
+  editingTime,
+  setEditingTime,
+  className = '',
 }: FilterBarProps) {
-  const generatedId = useId();
-  const prefix = idPrefix ?? generatedId;
-  const panelId = `${prefix}-filter-panel`;
-  const customTimeId = `${prefix}-custom-time`;
-
+  const panelId = useId();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [customPickerOpen, setCustomPickerOpen] = useState(() => isCustomTimeValue(filters.time));
+  const { q, category, maxPrice, minRating, time } = filters;
+  const active = countActiveFilters(filters);
+  const custom = editingTime || !hours.some(([value]) => value === time);
 
-  const customTimeActive = isCustomTimeValue(filters.time);
-  const showCustomPicker = customPickerOpen || customTimeActive;
-
-  const hasCustomPrice =
-    filters.maxPrice !== null && !PRICE_PRESETS.some((preset) => preset.value === filters.maxPrice);
-  const hasCustomRating =
-    filters.minRating !== null &&
-    !RATING_PRESETS.some((preset) => preset.value === filters.minRating);
-
-  function handleCategoryClick(value: PlaceCategoryFilter) {
+  function select<K extends keyof PlaceFilters>(key: K, value: PlaceFilters[K]) {
     playSfx('click');
-    onCategoryChange(value);
+    update(key, value);
   }
 
-  function handlePriceClick(value: number | null) {
-    playSfx('click');
-    onMaxPriceChange(value);
-  }
-
-  function handleRatingClick(value: number | null) {
-    playSfx('click');
-    onMinRatingChange(value);
-  }
-
-  function handleTimePresetClick(value: 'any' | 'now' | typeof PRESET_3AM) {
-    playSfx('click');
-    setCustomPickerOpen(false);
-    onTimeChange(value);
-  }
-
-  function handleCustomToggle() {
-    playSfx('click');
-    if (showCustomPicker) {
-      setCustomPickerOpen(false);
-      if (customTimeActive) {
-        onTimeChange('any');
-      }
-    } else {
-      setCustomPickerOpen(true);
-    }
-  }
-
-  function handleCustomTimeChange(nextValue: string) {
-    playSfx('click');
-    if (nextValue === '') {
-      onTimeChange('any');
-      return;
-    }
-    if (STRICT_TIME_RE.test(nextValue)) {
-      onTimeChange(nextValue);
-    }
-  }
-
-  function handleClear() {
-    playSfx('click');
-    setCustomPickerOpen(false);
-    onClearFilters();
-  }
-
-  function handleMobileToggle() {
-    playSfx('click');
-    setMobileOpen((open) => !open);
+  function timePreset(value: string) {
+    setEditingTime(false);
+    select('time', value);
   }
 
   return (
     <section
       aria-label="Filter places"
-      className={['filter-bar border-2 border-pixel bg-card p-3 sm:p-4', className]
-        .filter(Boolean)
-        .join(' ')}
+      className={`filter-bar border-2 border-pixel bg-card p-3 sm:p-4 ${className}`}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <label
-          role="search"
-          className="eats-search flex min-h-11 min-w-0 flex-1 items-center gap-2 border-2 border-pixel bg-surface px-3"
-        >
+        <label className="eats-search flex min-h-11 min-w-0 flex-1 items-center gap-2 border-2 border-pixel bg-surface px-3">
           <svg
             aria-hidden="true"
             width="18"
@@ -144,174 +80,127 @@ export default function FilterBar({
             <path d="m11 11 6 6" />
           </svg>
           <input
+            ref={searchRef}
             type="search"
             aria-label="Search places by name, tags, or description"
-            placeholder="Search places, dishes, tags..."
-            value={filters.q}
-            onChange={(event) => onQueryChange(event.target.value)}
+            placeholder="Search"
+            value={q}
+            onChange={(event) => update('q', event.target.value)}
             className="min-w-0 flex-1 bg-transparent py-2 text-ink placeholder:text-muted focus-visible:outline-none"
           />
         </label>
-
         <button
           type="button"
           aria-expanded={mobileOpen}
           aria-controls={panelId}
-          onClick={handleMobileToggle}
-          className="filter-pill filter-toggle font-pixel sm:hidden"
+          onClick={() => {
+            playSfx('click');
+            setMobileOpen(!mobileOpen);
+          }}
+          className="filter-pill filter-toggle font-pixel"
         >
-          <span>Filters</span>
-          {activeFilterCount > 0 && (
-            <span className="filter-badge" aria-label={`${activeFilterCount} active`}>
-              {activeFilterCount}
+          Filters
+          {active > 0 && (
+            <span
+              className="filter-badge inline-grid h-5 min-w-5 place-items-center px-1"
+              aria-label={`${active} active`}
+            >
+              {active}
             </span>
           )}
         </button>
-
-        {activeFilterCount > 0 && (
-          <button type="button" onClick={handleClear} className="filter-clear font-pixel">
-            Clear Filters
+        {active > 0 && (
+          <button
+            type="button"
+            aria-label="Clear Filters"
+            onClick={clearFilters}
+            className="filter-pill filter-clear font-pixel"
+          >
+            Clear<span className="hidden sm:inline">Filters</span>
           </button>
         )}
       </div>
-
       <div
         id={panelId}
-        className={[
-          'filter-panel mt-3 grid gap-3 border-t-2 border-dashed pt-3',
-          mobileOpen ? 'grid' : 'hidden sm:grid',
-        ].join(' ')}
+        className={`filter-panel mt-3 gap-3 border-t-2 border-dashed pt-3 ${mobileOpen ? 'grid' : 'hidden sm:grid'}`}
       >
-        <div className="filter-row">
-          <span id={`${prefix}-cat-label`} className="filter-group-label font-pixel">
-            Category
-          </span>
-          <div role="group" aria-labelledby={`${prefix}-cat-label`} className="filter-group">
-            {CATEGORY_OPTIONS.map((option) => (
+        <FilterGroup label="Category">
+          {categories.map((value) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={category === value}
+              onClick={() => select('category', value)}
+              className="filter-pill capitalize"
+            >
+              {value === 'all' ? 'All' : value}
+            </button>
+          ))}
+        </FilterGroup>
+        <div className="flex min-w-0 flex-wrap gap-x-5 gap-y-2.5">
+          <FilterGroup label="Budget">
+            {[...new Set([null, 50, 150, maxPrice])].map((value) => (
               <button
-                key={option.value}
+                key={value ?? 'all'}
                 type="button"
-                aria-pressed={filters.category === option.value}
-                onClick={() => handleCategoryClick(option.value)}
-                className="filter-pill capitalize"
+                aria-pressed={maxPrice === value}
+                onClick={() => select('maxPrice', maxPrice === value ? null : value)}
+                className="filter-pill"
               >
-                {option.label}
+                {value === null ? 'All' : value === 0 ? 'Free' : `Up to ₹${value}`}
               </button>
             ))}
-          </div>
+          </FilterGroup>
+          <FilterGroup label="Rating">
+            {[...new Set([null, 3, 4, minRating])].map((value) => (
+              <button
+                key={value ?? 'any'}
+                type="button"
+                aria-pressed={minRating === value}
+                onClick={() => select('minRating', minRating === value ? null : value)}
+                className="filter-pill"
+              >
+                {value === null ? 'Any' : `${value}+`}
+              </button>
+            ))}
+          </FilterGroup>
+          <FilterGroup label="Hours (IST)">
+            {hours.map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={!custom && time === value}
+                onClick={() => timePreset(value)}
+                className="filter-pill"
+              >
+                {label}
+              </button>
+            ))}
+            <button
+              type="button"
+              aria-pressed={custom}
+              aria-expanded={custom}
+              onClick={() => {
+                setEditingTime(!custom);
+                select('time', 'any');
+              }}
+              className="filter-pill"
+            >
+              Custom Time
+            </button>
+          </FilterGroup>
         </div>
-
-        <div className="filter-meta-rows">
-          <div className="filter-row">
-            <span id={`${prefix}-price-label`} className="filter-group-label font-pixel">
-              Budget
-            </span>
-            <div role="group" aria-labelledby={`${prefix}-price-label`} className="filter-group">
-              {PRICE_PRESETS.map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  aria-pressed={filters.maxPrice === preset.value}
-                  onClick={() => handlePriceClick(preset.value)}
-                  className="filter-pill"
-                >
-                  {preset.label}
-                </button>
-              ))}
-              {hasCustomPrice && filters.maxPrice !== null && (
-                <button
-                  type="button"
-                  aria-pressed="true"
-                  onClick={() => handlePriceClick(null)}
-                  className="filter-pill"
-                >
-                  Under ₹{filters.maxPrice}
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="filter-row">
-            <span id={`${prefix}-rating-label`} className="filter-group-label font-pixel">
-              Rating
-            </span>
-            <div role="group" aria-labelledby={`${prefix}-rating-label`} className="filter-group">
-              {RATING_PRESETS.map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  aria-pressed={filters.minRating === preset.value}
-                  onClick={() => handleRatingClick(preset.value)}
-                  className="filter-pill"
-                >
-                  {preset.label}
-                </button>
-              ))}
-              {hasCustomRating && filters.minRating !== null && (
-                <button
-                  type="button"
-                  aria-pressed="true"
-                  onClick={() => handleRatingClick(null)}
-                  className="filter-pill"
-                >
-                  {filters.minRating}+
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="filter-row">
-            <span id={`${prefix}-time-label`} className="filter-group-label font-pixel">
-              Hours (IST)
-            </span>
-            <div role="group" aria-labelledby={`${prefix}-time-label`} className="filter-group">
-              <button
-                type="button"
-                aria-pressed={filters.time === 'any' && !showCustomPicker}
-                onClick={() => handleTimePresetClick('any')}
-                className="filter-pill"
-              >
-                Any Time
-              </button>
-              <button
-                type="button"
-                aria-pressed={filters.time === 'now'}
-                onClick={() => handleTimePresetClick('now')}
-                className="filter-pill"
-              >
-                Open Now
-              </button>
-              <button
-                type="button"
-                aria-pressed={filters.time === PRESET_3AM}
-                onClick={() => handleTimePresetClick(PRESET_3AM)}
-                className="filter-pill"
-              >
-                Open at 3 AM
-              </button>
-              <button
-                type="button"
-                aria-pressed={showCustomPicker}
-                aria-expanded={showCustomPicker}
-                onClick={handleCustomToggle}
-                className="filter-pill"
-              >
-                {customTimeActive ? `Custom (${filters.time})` : 'Custom Time'}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {showCustomPicker && (
-          <div className="filter-custom-time pt-1">
-            <TimePicker
-              id={customTimeId}
-              label="Custom time (IST)"
-              value={customTimeActive ? filters.time : ''}
-              onChange={handleCustomTimeChange}
-              helperText="24-hour IST time (e.g. 03:00 or 21:30)"
-            />
-          </div>
+        {custom && (
+          <TimePicker
+            className="pt-1"
+            label="Custom time (IST)"
+            value={time === 'any' ? '' : time}
+            onChange={(value) => {
+              setEditingTime(true);
+              select('time', value || 'any');
+            }}
+            helperText="24-hour IST time (e.g. 03:00 or 21:30)"
+          />
         )}
       </div>
     </section>

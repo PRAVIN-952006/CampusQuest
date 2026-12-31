@@ -1,6 +1,6 @@
 import type { Map as LeafletMap } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { MapContainer, TileLayer } from 'react-leaflet';
 import compass from '../../../../../assets/sprites/explorer-compass.png';
@@ -26,6 +26,8 @@ import {
 } from './mapHelpers';
 import './map.css';
 
+const PlaceMarker = memo(CategoryMarker);
+
 export interface MapPageProps {
   onFindFood?: () => void;
 }
@@ -37,23 +39,15 @@ export default function MapPage(_props: MapPageProps) {
   const sheet = useRef<HTMLDialogElement>(null);
 
   const mappablePlaces = useMemo(() => getMappablePlaces(mockPlaces), []);
-  const {
-    filters,
-    filteredPlaces,
-    activeFilterCount,
-    setQuery,
-    setCategory,
-    setMaxPrice,
-    setMinRating,
-    setTime,
-    clearFilters,
-  } = usePlaceFilters(mappablePlaces);
+  const { filteredPlaces, controls, filterTime } = usePlaceFilters(mappablePlaces);
 
-  function showPlace(place: Place) {
+  const empty = filteredPlaces.length === 0;
+
+  const showPlace = useCallback((place: Place) => {
     // Match EatsPage: commit the selected place so the native dialog has its title before focus.
     flushSync(() => setSelected(place));
     sheet.current?.showModal();
-  }
+  }, []);
 
   function handleQuickJump(target: MapViewTarget) {
     playSfx('click');
@@ -73,29 +67,13 @@ export default function MapPage(_props: MapPageProps) {
     }
   }
 
-  function handleEmptyReset() {
-    playSfx('click');
-    clearFilters();
-  }
-
   return (
     <section aria-labelledby="map-controls-label">
       <CampusBanner icon={compass} title="Interactive Campus Map">
         Explore IIIT Allahabad and Jhalwa spots. Click any pin for prices, hours and details.
       </CampusBanner>
 
-      <FilterBar
-        idPrefix="map"
-        className="mb-4"
-        filters={filters}
-        activeFilterCount={activeFilterCount}
-        onQueryChange={setQuery}
-        onCategoryChange={setCategory}
-        onMaxPriceChange={setMaxPrice}
-        onMinRatingChange={setMinRating}
-        onTimeChange={setTime}
-        onClearFilters={clearFilters}
-      />
+      <FilterBar {...controls} className="mb-4" />
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div
@@ -110,6 +88,7 @@ export default function MapPage(_props: MapPageProps) {
             <button
               key={target.id}
               type="button"
+              disabled={empty}
               aria-pressed={activeJump === target.id}
               onClick={() => handleQuickJump(target)}
               className="map-pill font-pixel"
@@ -118,13 +97,26 @@ export default function MapPage(_props: MapPageProps) {
             </button>
           ))}
         </div>
-        <p role="status" className="text-sm font-bold text-muted">
+        <p role="status" className="text-right text-sm font-bold text-muted">
+          {filterTime && <span className="block text-xs">Open {filterTime.label} </span>}
           {filteredPlaces.length} {filteredPlaces.length === 1 ? 'pin' : 'pins'}
         </p>
       </div>
 
-      {filteredPlaces.length ? (
-        <RetroCard className="map-frame p-0">
+      {/* Keep Leaflet mounted and sized so clearing filters preserves zoom and position. */}
+      <div className="grid grid-cols-1">
+        {empty && (
+          <EmptyStateCard
+            view="map"
+            className="col-start-1 row-start-1 self-start"
+            actionLabel="Clear Filters"
+            onAction={controls.clearFilters}
+          />
+        )}
+        <RetroCard
+          inert={empty}
+          className={`map-frame col-start-1 row-start-1 p-0 ${empty ? 'invisible' : ''}`}
+        >
           <div className="campus-map">
             <MapContainer
               ref={mapRef}
@@ -136,16 +128,19 @@ export default function MapPage(_props: MapPageProps) {
             >
               <TileLayer url={OSM_TILE_URL} attribution={OSM_ATTRIBUTION} maxZoom={MAP_MAX_ZOOM} />
               {filteredPlaces.map((place) => (
-                <CategoryMarker key={place.slug} place={place} onSelectPlace={showPlace} />
+                <PlaceMarker
+                  key={place.slug}
+                  place={place}
+                  filterTime={filterTime}
+                  onSelectPlace={showPlace}
+                />
               ))}
             </MapContainer>
           </div>
         </RetroCard>
-      ) : (
-        <EmptyStateCard view="map" actionLabel="Clear Filters" onAction={handleEmptyReset} />
-      )}
+      </div>
 
-      <PlaceDetailSheet ref={sheet} place={selected} />
+      <PlaceDetailSheet ref={sheet} place={selected} filterTime={filterTime} />
     </section>
   );
 }

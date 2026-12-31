@@ -4,33 +4,15 @@ import cart from '../../../../../assets/sprites/jhalwa-juice-cart.png';
 import cat from '../../../../../assets/sprites/campus-cat.png';
 import RetroCard from '../../components/RetroCard';
 import EmptyStateCard from '../../components/ui/EmptyStateCard';
-import { playSfx } from '../../lib/audio';
-import { formatTime, mockPlaces, sampleTimeLabel, type Place } from '../../lib/mockPlaces';
+import { mockPlaces, sampleTimeLabel, type Place } from '../../lib/mockPlaces';
 import FilterBar from './FilterBar';
 import PlaceCard from './PlaceCard';
 import PlaceDetailSheet from './PlaceDetailSheet';
-import { PRESET_3AM, STRICT_TIME_RE, usePlaceFilters } from './usePlaceFilters';
+import { usePlaceFilters } from './usePlaceFilters';
 import './eats.css';
 
-function getTimeContextLabel(time: string): string {
-  if (time === 'now') return 'Filtered · Open Now (IST)';
-  if (time === PRESET_3AM) return 'Filtered · Open at 3:00 AM IST';
-  if (STRICT_TIME_RE.test(time)) return `Filtered · Open at ${formatTime(time)} IST`;
-  return sampleTimeLabel;
-}
-
 export default function EatsPage() {
-  const {
-    filters,
-    filteredPlaces,
-    activeFilterCount,
-    setQuery,
-    setCategory,
-    setMaxPrice,
-    setMinRating,
-    setTime,
-    clearFilters,
-  } = usePlaceFilters(mockPlaces);
+  const { filteredPlaces, controls, filterTime } = usePlaceFilters(mockPlaces);
   const [selected, setSelected] = useState<Place | null>(null);
   const sheet = useRef<HTMLDialogElement>(null);
 
@@ -38,11 +20,6 @@ export default function EatsPage() {
     // Give the native dialog its accessible name before it receives focus.
     flushSync(() => setSelected(place));
     sheet.current?.showModal();
-  }
-
-  function handleEmptyReset() {
-    playSfx('click');
-    clearFilters();
   }
 
   return (
@@ -60,39 +37,28 @@ export default function EatsPage() {
         <img className="sprite eats-cat" src={cat} alt="" />
       </RetroCard>
 
-      <FilterBar
-        idPrefix="eats"
-        className="mt-5"
-        filters={filters}
-        activeFilterCount={activeFilterCount}
-        onQueryChange={setQuery}
-        onCategoryChange={setCategory}
-        onMaxPriceChange={setMaxPrice}
-        onMinRatingChange={setMinRating}
-        onTimeChange={setTime}
-        onClearFilters={clearFilters}
-      />
+      <FilterBar {...controls} className="mt-5" />
 
       <div className="mt-5 mb-3 flex flex-wrap items-center justify-between gap-2">
         <p role="status" className="font-bold">
           {filteredPlaces.length} {filteredPlaces.length === 1 ? 'place' : 'places'}
         </p>
         <p className="text-xs font-medium text-muted sm:text-sm">
-          {getTimeContextLabel(filters.time)}
+          {filterTime ? `Open ${filterTime.label}` : sampleTimeLabel}
         </p>
       </div>
       {filteredPlaces.length ? (
         <ul className="grid gap-4 md:grid-cols-2 lg:gap-5">
           {filteredPlaces.map((place) => (
             <li key={place.slug}>
-              <PlaceCard place={place} onSelect={() => showPlace(place)} />
+              <PlaceCard place={place} filterTime={filterTime} onSelect={() => showPlace(place)} />
             </li>
           ))}
         </ul>
       ) : (
-        <EmptyStateCard view="eats" actionLabel="Clear Filters" onAction={handleEmptyReset} />
+        <EmptyStateCard view="eats" actionLabel="Clear Filters" onAction={controls.clearFilters} />
       )}
-      <PlaceDetailSheet ref={sheet} place={selected} />
+      <PlaceDetailSheet ref={sheet} place={selected} filterTime={filterTime} />
     </section>
   );
 }

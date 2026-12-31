@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { act, renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, renderHook } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mockPlaces } from '../../lib/mockPlaces';
 import {
-  DEFAULT_PLACE_FILTERS,
+  DEFAULT_PLACE_FILTERS as defaults,
   PRESET_3AM,
   buildIstTimestamp,
   countActiveFilters,
@@ -17,354 +17,239 @@ import {
   type PlaceFilters,
 } from './usePlaceFilters';
 
-const RATED_PLACES: FilterablePlace[] = [
-  {
-    ...mockPlaces[0]!, // BH-1 Nescafe & Night Canteen (food, items 30-50, 18:00-03:30 daily)
-    rating: 4.5,
-    tags: ['late-night', 'maggi', 'hostel'],
-  },
-  {
-    ...mockPlaces[1]!, // Jhalwa Chauraha Chai (food, items 15-24, Mon/Sat 06:30-22:00)
-    avgRating: 4.1,
-    tags: ['chai', 'budget', 'street-food'],
-  },
-  {
-    ...mockPlaces[2]!, // Saraswati Gate Medical (essentials, items 22-65, Sun/Mon/Wed/Fri 08:00-01:00)
-    rating: 3.4,
-    tags: ['pharmacy', 'urgent'],
-  },
-  {
-    ...mockPlaces[4]!, // Central Library (study, free, Mon-Fri 08:00-02:00)
-    rating: 4.8,
-    tags: ['quiet', 'ac', 'exams'],
-  },
-  {
-    ...mockPlaces[6]!, // Lecture Hall Complex (campus, free, Mon 08:00-21:00)
-    // Intentionally unrated
-    tags: ['labs'],
-  },
-];
+vi.mock('../../lib/audio', () => ({ playSfx: vi.fn() }));
 
-// Tuesday, 2026-12-29 14:00:00 IST (08:30:00 UTC)
-const TUESDAY_IST = new Date('2026-12-29T14:00:00+05:30');
-// Sunday, 2026-12-27 14:00:00 IST
-const SUNDAY_IST = new Date('2026-12-27T14:00:00+05:30');
+const tuesday = new Date('2026-12-29T14:00:00+05:30');
+const canteen = mockPlaces[0]!;
+const tea = mockPlaces[1]!;
+const clinic = mockPlaces[3]!;
+const library = mockPlaces[4]!;
 
-describe('buildIstTimestamp', () => {
-  it('constructs an explicit +05:30 IST timestamp independent of host timezone', () => {
-    // 2026-12-30T20:00:00Z is 2026-12-31T01:30:00+05:30 (already Dec 31 in IST)
-    const utcEvening = new Date('2026-12-30T20:00:00.000Z');
-    const threeAmIst = buildIstTimestamp('03:00', utcEvening);
-
-    // 2026-12-31T03:00:00+05:30 === 2026-12-30T21:30:00.000Z
-    expect(threeAmIst.toISOString()).toBe('2026-12-30T21:30:00.000Z');
-  });
-
-  it('rejects malformed times and invalid reference dates', () => {
-    expect(() => buildIstTimestamp('25:00', TUESDAY_IST)).toThrow(RangeError);
-    expect(() => buildIstTimestamp('3:00', TUESDAY_IST)).toThrow(RangeError);
-    expect(() => buildIstTimestamp('03:00', new Date('invalid'))).toThrow(RangeError);
-  });
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  window.history.replaceState(null, '', '/eats');
 });
 
-describe('price & rating helpers', () => {
-  it('extracts lowest available menu price and falls back to avgCostForTwo', () => {
-    expect(getPlaceMinPrice(mockPlaces[0]!)).toBe(30); // Bun Maska ₹30
-    expect(getPlaceMinPrice(mockPlaces[3]!)).toBe(0); // Health Centre avgCostForTwo: 0
-
-    const unavailableCheapest: FilterablePlace = {
-      ...mockPlaces[0]!,
-      items: [
-        { id: '1', name: 'Sold out chai', priceInr: 10, isAvailable: false },
-        { id: '2', name: 'Coffee', priceInr: 55, isAvailable: true },
-      ],
-    };
-    expect(getPlaceMinPrice(unavailableCheapest)).toBe(55);
-
-    const unlistedPrice = {
-      ...mockPlaces[3]!,
-      avgCostForTwo: undefined as unknown as number,
-      items: [],
-    };
-    expect(getPlaceMinPrice(unlistedPrice)).toBeNull();
+describe('search and combined filters', () => {
+  it('keeps the input order and references, even for empty searches and frozen data', () => {
+    const places = Object.freeze([Object.freeze({ ...tea }), library, canteen]);
+    for (const q of ['', '  \t ']) {
+      expect(filterPlaces(places, { ...defaults, q })).toEqual(places);
+      expect(countActiveFilters({ ...defaults, q })).toBe(0);
+    }
+    const food = filterPlaces(places, { ...defaults, category: 'food' });
+    expect(food).toEqual([tea, canteen]);
+    expect(food[0]).toBe(places[0]);
+    expect(places).toEqual([tea, library, canteen]);
   });
 
-  it('reads rating or avgRating and rejects out-of-range values', () => {
-    expect(getPlaceRating(RATED_PLACES[0]!)).toBe(4.5);
-    expect(getPlaceRating(RATED_PLACES[1]!)).toBe(4.1);
-    expect(getPlaceRating(RATED_PLACES[4]!)).toBeNull();
-    expect(getPlaceRating({ ...mockPlaces[0]!, rating: 6 })).toBeNull();
-  });
-});
-
-describe('filterPlaces', () => {
-  it('matches search case-insensitively across name, description, tags, and menu items', () => {
-    expect(
-      filterPlaces(RATED_PLACES, { ...DEFAULT_PLACE_FILTERS, q: 'NESCAFE' }).map((p) => p.slug),
-    ).toEqual(['bh1-nescafe-night-canteen']);
-
-    expect(
-      filterPlaces(RATED_PLACES, { ...DEFAULT_PLACE_FILTERS, q: 'power outlets' }).map(
-        (p) => p.slug,
-      ),
-    ).toEqual(['iiita-central-library-night-room']);
-
-    expect(
-      filterPlaces(RATED_PLACES, { ...DEFAULT_PLACE_FILTERS, q: 'street-food' }).map((p) => p.slug),
-    ).toEqual(['jhalwa-chauraha-chai-corner']);
-
-    expect(
-      filterPlaces(RATED_PLACES, { ...DEFAULT_PLACE_FILTERS, q: '  electral  ' }).map(
-        (p) => p.slug,
-      ),
-    ).toEqual(['saraswati-gate-medical-store']);
+  it.each([
+    [' NESCAFE  ', canteen],
+    ['power   OUTLETS', library],
+    ['street-food', tea],
+    ['(2 pcs)', tea],
+    ['hostel  bun', canteen],
+    ['devghat', library],
+  ] as const)('finds %s across names, descriptions, tags, dishes and areas', (q, expected) => {
+    expect(filterPlaces(mockPlaces, { ...defaults, q })).toEqual([expected]);
   });
 
-  it('filters by category', () => {
-    const food = filterPlaces(mockPlaces, { ...DEFAULT_PLACE_FILTERS, category: 'food' });
-    expect(food.map((p) => p.slug)).toEqual([
-      'bh1-nescafe-night-canteen',
-      'jhalwa-chauraha-chai-corner',
-    ]);
+  it('treats search punctuation as literal text and ignores missing fields', () => {
+    const tagged = { tags: ['C++ & 50% [veg]?'] };
+    const q = 'c++ & 50% [veg]?';
+    const search = serializeFiltersToSearch({ ...defaults, q });
+    expect(parseFiltersFromSearch(search).q).toBe(q);
+    expect(filterPlaces([{}, tagged], parseFiltersFromSearch(search))).toEqual([tagged]);
+    expect(filterPlaces([tagged], { ...defaults, q: '.*' })).toEqual([]);
   });
 
-  it('filters by maxPrice inclusively against menu prices and avgCostForTwo', () => {
-    const expensiveSpot: FilterablePlace = {
-      ...mockPlaces[0]!,
-      slug: 'premium-cafe',
-      avgCostForTwo: 300,
-      items: [{ id: 'p1', name: 'Latte', priceInr: 180 }],
-    };
-    const boundarySpot: FilterablePlace = {
-      ...mockPlaces[0]!,
-      slug: 'exact-50',
-      avgCostForTwo: 100,
-      items: [{ id: 'p2', name: 'Snack', priceInr: 50 }],
-    };
-    const over50Spot: FilterablePlace = {
-      ...mockPlaces[0]!,
-      slug: 'over-50',
-      avgCostForTwo: 100,
-      items: [{ id: 'p3', name: 'Wrap', priceInr: 51 }],
-    };
-
-    const under50 = filterPlaces([expensiveSpot, boundarySpot, over50Spot], {
-      ...DEFAULT_PLACE_FILTERS,
-      maxPrice: 50,
-    });
-    expect(under50.map((p) => p.slug)).toEqual(['exact-50']);
-
-    const under150 = filterPlaces([expensiveSpot, boundarySpot, over50Spot], {
-      ...DEFAULT_PLACE_FILTERS,
-      maxPrice: 150,
-    });
-    expect(under150.map((p) => p.slug)).toEqual(['exact-50', 'over-50']);
-  });
-
-  it('filters by minRating and excludes unrated places when active', () => {
-    const fourPlus = filterPlaces(RATED_PLACES, { ...DEFAULT_PLACE_FILTERS, minRating: 4 });
-    expect(fourPlus.map((p) => p.slug)).toEqual([
-      'bh1-nescafe-night-canteen',
-      'jhalwa-chauraha-chai-corner',
-      'iiita-central-library-night-room',
-    ]);
-
-    const threePlus = filterPlaces(RATED_PLACES, { ...DEFAULT_PLACE_FILTERS, minRating: 3 });
-    expect(threePlus).toHaveLength(4);
-    expect(threePlus.some((p) => p.slug === 'admin-lecture-hall-complex')).toBe(false);
-  });
-
-  it('narrows results to overnight spots for "Open at 3 AM" via isOpenAt()', () => {
-    const tuesday3am = filterPlaces(
-      mockPlaces,
-      { ...DEFAULT_PLACE_FILTERS, time: PRESET_3AM },
-      TUESDAY_IST,
-    );
-    expect(tuesday3am.map((p) => p.slug)).toEqual(['bh1-nescafe-night-canteen']);
-
-    const sunday3am = filterPlaces(
-      mockPlaces,
-      { ...DEFAULT_PLACE_FILTERS, time: PRESET_3AM },
-      SUNDAY_IST,
-    );
-    expect(sunday3am.map((p) => p.slug)).toEqual([
-      'bh1-nescafe-night-canteen',
-      'iiita-health-centre',
-    ]);
-  });
-
-  it('supports "Open Now" and custom IST times via isOpenAt()', () => {
-    // Tuesday 01:30 IST: BH-1 Canteen (until 03:30) and Central Library (Mon 08:00 -> Tue 02:00) are open
-    const tuesday0130 = filterPlaces(
-      mockPlaces,
-      { ...DEFAULT_PLACE_FILTERS, time: '01:30' },
-      TUESDAY_IST,
-    );
-    expect(tuesday0130.map((p) => p.slug)).toEqual([
-      'bh1-nescafe-night-canteen',
-      'iiita-central-library-night-room',
-    ]);
-
-    // Open Now at Monday 21:30 IST
-    const mondayNight = new Date('2026-12-28T21:30:00+05:30');
-    const openNow = filterPlaces(
-      mockPlaces,
-      { ...DEFAULT_PLACE_FILTERS, time: 'now' },
-      mondayNight,
-    );
-    expect(openNow.map((p) => p.slug)).toEqual([
-      'bh1-nescafe-night-canteen',
-      'jhalwa-chauraha-chai-corner',
-      'saraswati-gate-medical-store',
-      'iiita-central-library-night-room',
-    ]);
-  });
-
-  it('applies combined filters together', () => {
-    const combined: PlaceFilters = {
-      q: 'maggi',
+  it('requires all five criteria on the same place, including exact price and rating limits', () => {
+    const filters: PlaceFilters = {
+      q: 'late-night',
       category: 'food',
-      maxPrice: 50,
-      minRating: 4,
+      maxPrice: 30,
+      minRating: 4.5,
       time: PRESET_3AM,
     };
-    const results = filterPlaces(RATED_PLACES, combined, TUESDAY_IST);
-    expect(results.map((p) => p.slug)).toEqual(['bh1-nescafe-night-canteen']);
+    const misses: FilterablePlace[] = [
+      { ...canteen, description: '', tags: [] },
+      { ...canteen, category: 'study' },
+      { ...canteen, items: [], avgCostForTwo: 31 },
+      { ...canteen, averageRating: 4.49 },
+      { ...canteen, hours: [] },
+    ];
+    expect(filterPlaces([...misses, canteen], filters, tuesday)).toEqual([canteen]);
+  });
+
+  it('uses only available, valid menu prices before falling back to cost for two', () => {
+    const item = { id: '1', name: 'Rice', priceInr: 50 };
+    const invalid = [
+      { ...item, priceInr: 1, isAvailable: false },
+      { ...item, priceInr: -1 },
+      { ...item, priceInr: NaN },
+      { ...item, priceInr: Infinity },
+    ];
+    expect(getPlaceMinPrice({ items: [...invalid, item], avgCostForTwo: 20 })).toBe(50);
+    expect(getPlaceMinPrice({ items: invalid, avgCostForTwo: 150 })).toBe(150);
+    expect(getPlaceMinPrice({ items: invalid })).toBeNull();
+    expect(getPlaceMinPrice({ avgCostForTwo: -1 })).toBeNull();
+    const costs = [0, 50, 51, 150, 151].map((avgCostForTwo) => ({ avgCostForTwo }));
+    const places = [{}, ...costs];
+    expect(filterPlaces(places, { ...defaults, maxPrice: 50 })).toEqual(costs.slice(0, 2));
+    expect(filterPlaces(places, { ...defaults, maxPrice: 150 })).toEqual(costs.slice(0, 4));
+  });
+
+  it('prefers the API average and excludes missing or invalid reviews only with an active minimum', () => {
+    expect(getPlaceRating({ averageRating: 3, rating: 5 })).toBe(3);
+    const unrated = [{}, ...[null, NaN, 0, 6].map((averageRating) => ({ averageRating }))];
+    const rated = [{ avgRating: 3 }, { rating: 4 }, { averageRating: 5 }];
+    const places = [...unrated, ...rated];
+    expect(filterPlaces(places, defaults)).toEqual(places);
+    expect(filterPlaces(places, { ...defaults, minRating: 3 })).toEqual(rated);
+    expect(filterPlaces(places, { ...defaults, minRating: 4 })).toEqual(rated.slice(1));
   });
 });
 
-describe('URL query param parsing and serialization', () => {
-  it('round-trips all filter parameters and omits defaults', () => {
+describe('IST hours', () => {
+  it('uses the campus date at midnight, even across a UTC year boundary', () => {
+    const midnight = new Date('2026-12-31T18:30:00Z');
+    expect(buildIstTimestamp('00:00', midnight)).toEqual(midnight);
+    expect(buildIstTimestamp('03:00', midnight).toISOString()).toBe('2026-12-31T21:30:00.000Z');
+    expect(buildIstTimestamp('23:59', midnight).toISOString()).toBe('2027-01-01T18:29:00.000Z');
+    expect(() => buildIstTimestamp('24:00', tuesday)).toThrow(RangeError);
+    expect(() => buildIstTimestamp('03:00', new Date(NaN))).toThrow(RangeError);
+  });
+
+  it('combines Saturday spillover with Sunday full-day hours at 3 AM', () => {
+    const sunday = new Date('2026-12-27T13:00:00+05:30');
+    const filters = { ...defaults, time: PRESET_3AM };
+    expect(filterPlaces(mockPlaces, filters, sunday)).toEqual([canteen, clinic]);
+    expect(filterPlaces(mockPlaces, filters, tuesday)).toEqual([canteen]);
+    expect(filterPlaces([clinic], { ...defaults, time: '23:59' }, sunday)).toEqual([clinic]);
+  });
+
+  it('honors inclusive opening, exclusive closing and malformed or closed rows', () => {
+    const row = { dayOfWeek: 2, openTime: '09:00', closeTime: '12:00' };
+    const valid = { hours: [row] };
+    const places = [
+      {},
+      { hours: [{ ...row, isClosed: true }] },
+      { hours: [{ ...row, openTime: '?' }] },
+      valid,
+    ];
+    expect(filterPlaces(places, { ...defaults, time: '09:00' }, tuesday)).toEqual([valid]);
+    expect(filterPlaces(places, { ...defaults, time: '12:00' }, tuesday)).toEqual([]);
+    expect(filterPlaces([library], { ...defaults, time: '01:59' }, tuesday)).toEqual([library]);
+    expect(filterPlaces([library], { ...defaults, time: '02:00' }, tuesday)).toEqual([]);
+  });
+});
+
+describe('query strings', () => {
+  it('round-trips all five fields and removes only managed parameters on reset', () => {
     const filters: PlaceFilters = {
       q: 'chai',
       category: 'food',
-      maxPrice: 150,
-      minRating: 4,
+      maxPrice: 75,
+      minRating: 3.5,
       time: PRESET_3AM,
     };
-    const search = serializeFiltersToSearch(filters);
-    expect(search).toBe('?q=chai&category=food&maxPrice=150&minRating=4&time=03%3A00');
+    const search = serializeFiltersToSearch(filters, '?ref=a&ref=b&q=old&q=stale');
+    expect(search).toBe('?ref=a&ref=b&q=chai&category=food&maxPrice=75&minRating=3.5&time=03%3A00');
     expect(parseFiltersFromSearch(search)).toEqual(filters);
-    expect(serializeFiltersToSearch(DEFAULT_PLACE_FILTERS)).toBe('');
     expect(countActiveFilters(filters)).toBe(5);
-    expect(countActiveFilters(DEFAULT_PLACE_FILTERS)).toBe(0);
+    expect(serializeFiltersToSearch(defaults, search)).toBe('?ref=a&ref=b');
+    expect(serializeFiltersToSearch(defaults)).toBe('');
   });
 
-  it('preserves unrelated query parameters', () => {
-    const search = serializeFiltersToSearch(
-      { ...DEFAULT_PLACE_FILTERS, time: PRESET_3AM },
-      '?ref=home&category=old',
-    );
-    expect(search).toBe('?ref=home&time=03%3A00');
+  it.each([
+    '?q=++&category=unknown&maxPrice=-50&minRating=9&time=25:99',
+    '?maxPrice=1e2&minRating=NaN&time=midnight',
+    '?maxPrice=&minRating=0&time=3:00',
+    '?maxPrice=9999999999999999999999&minRating=4stars&time=%ZZ',
+  ])('drops invalid values in %s', (search) => {
+    expect(parseFiltersFromSearch(search)).toEqual(defaults);
   });
 
-  it('gracefully ignores broken and malformed query parameters', () => {
-    expect(
-      parseFiltersFromSearch('?q=%20%20&category=unknown&maxPrice=-50&minRating=9&time=25:99'),
-    ).toEqual(DEFAULT_PLACE_FILTERS);
+  it('keeps a zero budget distinct from an unrestricted budget', () => {
+    const free = parseFiltersFromSearch('?maxPrice=0');
+    expect(countActiveFilters(free)).toBe(1);
+    expect(serializeFiltersToSearch(free)).toBe('?maxPrice=0');
+    expect(filterPlaces([clinic, tea, {}], free)).toEqual([clinic]);
+  });
 
-    expect(
-      parseFiltersFromSearch('?category=FOOD&maxPrice=abc&minRating=NaN&time=midnight'),
-    ).toEqual({ ...DEFAULT_PLACE_FILTERS, category: 'food' });
-
-    expect(parseFiltersFromSearch('?maxPrice=0&minRating=0&time=3:00')).toEqual(
-      DEFAULT_PLACE_FILTERS,
-    );
+  it('retains the valid fields of a mixed query', () => {
+    expect(parseFiltersFromSearch('?category=FOOD&q=+Tea+&time=NOW&maxPrice=abc')).toEqual({
+      ...defaults,
+      category: 'food',
+      q: 'Tea',
+      time: 'now',
+    });
   });
 });
 
-describe('usePlaceFilters hook', () => {
-  beforeEach(() => {
-    window.history.replaceState(null, '', '/eats');
-  });
-
-  it('initializes from window.location.search and updates URL via replaceState', () => {
-    window.history.replaceState(null, '', '/eats?category=food&time=03%3A00');
-    const replaceSpy = vi.spyOn(window.history, 'replaceState');
-    const pushSpy = vi.spyOn(window.history, 'pushState');
-
-    const { result } = renderHook(() =>
-      usePlaceFilters(mockPlaces, { referenceDate: TUESDAY_IST }),
-    );
-
-    expect(result.current.filters.category).toBe('food');
-    expect(result.current.filters.time).toBe('03:00');
-    expect(result.current.filteredPlaces.map((p) => p.slug)).toEqual(['bh1-nescafe-night-canteen']);
-
+describe('usePlaceFilters', () => {
+  it('batches edits without losing history state, unrelated keys or hash', () => {
+    window.history.replaceState({ id: 4 }, '', '/eats?ref=home&time=bad#results');
+    const push = vi.spyOn(window.history, 'pushState');
+    const replace = vi.spyOn(window.history, 'replaceState');
+    const { result, rerender } = renderHook(() => usePlaceFilters(mockPlaces));
+    expect(window.location.search).toBe('?ref=home');
     act(() => {
-      result.current.setMaxPrice(50);
+      result.current.controls.update('category', 'food');
+      result.current.controls.update('maxPrice', 20);
     });
-
-    expect(window.location.search).toBe('?category=food&maxPrice=50&time=03%3A00');
-    expect(replaceSpy).toHaveBeenCalled();
-    expect(pushSpy).not.toHaveBeenCalled();
-
-    act(() => {
-      result.current.clearFilters();
-    });
-
-    expect(window.location.search).toBe('');
-    expect(result.current.activeFilterCount).toBe(0);
-    expect(result.current.filteredPlaces).toHaveLength(mockPlaces.length);
-
-    replaceSpy.mockRestore();
-    pushSpy.mockRestore();
-  });
-
-  it('re-syncs filter state on browser popstate', () => {
-    const { result } = renderHook(() =>
-      usePlaceFilters(mockPlaces, { referenceDate: TUESDAY_IST }),
-    );
-
-    act(() => {
-      window.history.replaceState(null, '', '/eats?category=study');
-      window.dispatchEvent(new PopStateEvent('popstate'));
-    });
-
-    expect(result.current.filters.category).toBe('study');
-    expect(result.current.filteredPlaces.map((p) => p.slug)).toEqual([
-      'iiita-central-library-night-room',
-    ]);
-  });
-
-  it('preserves window.location.hash when syncing filter params via replaceState', () => {
-    window.history.replaceState(null, '', '/eats#results');
-
-    const { result } = renderHook(() =>
-      usePlaceFilters(mockPlaces, { referenceDate: TUESDAY_IST }),
-    );
-
-    act(() => {
-      result.current.setCategory('food');
-    });
-
-    expect(window.location.search).toBe('?category=food');
+    expect(result.current.filteredPlaces).toEqual([tea]);
+    expect(window.location.search).toBe('?ref=home&category=food&maxPrice=20');
+    const previous = result.current.filteredPlaces;
+    rerender();
+    expect(result.current.filteredPlaces).toBe(previous);
+    act(() => result.current.controls.clearFilters());
+    expect(result.current.controls.filters).toEqual(defaults);
+    expect(window.location.search).toBe('?ref=home');
     expect(window.location.hash).toBe('#results');
+    expect(window.history.state).toEqual({ id: 4 });
+    expect(replace).toHaveBeenCalledTimes(3);
+    expect(push).not.toHaveBeenCalled();
   });
 
-  it('handles IST midnight day-rollover boundaries and free/unlisted price edge cases', () => {
-    // 2026-12-30T18:30:00Z is exactly 2026-12-31T00:00:00+05:30 in IST
-    const istMidnight = new Date('2026-12-30T18:30:00.000Z');
-    expect(buildIstTimestamp('00:00', istMidnight).toISOString()).toBe('2026-12-30T18:30:00.000Z');
-    expect(buildIstTimestamp('23:59', istMidnight).toISOString()).toBe('2026-12-31T18:29:00.000Z');
+  it('refreshes Open Now at the next wall-clock minute and stops on reset', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-29T03:29:59.999+05:30'));
+    window.history.replaceState(null, '', '/eats?time=now');
+    const { result } = renderHook(() => usePlaceFilters(mockPlaces));
+    expect(result.current.filteredPlaces).toEqual([canteen]);
+    act(() => vi.advanceTimersByTime(1));
+    expect(result.current.filteredPlaces).toEqual([]);
+    act(() => result.current.controls.clearFilters());
+    expect(vi.getTimerCount()).toBe(0);
+  });
 
-    const freeSpot: FilterablePlace = {
-      ...mockPlaces[3]!,
-      slug: 'free-spot',
-      avgCostForTwo: 0,
-      items: [],
-    };
-    const unlistedSpot = {
-      ...mockPlaces[3]!,
-      slug: 'unlisted-spot',
-      avgCostForTwo: undefined as unknown as number,
-      items: [],
-    };
-
-    const under50 = filterPlaces([freeSpot, unlistedSpot], {
-      ...DEFAULT_PLACE_FILTERS,
-      maxPrice: 50,
+  it('refreshes immediately after a suspended tab resumes without writing history', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-28T17:59:00+05:30'));
+    window.history.replaceState(null, '', '/map?time=now');
+    const replace = vi.spyOn(window.history, 'replaceState');
+    const { result } = renderHook(() => usePlaceFilters(mockPlaces));
+    expect(result.current.filteredPlaces).not.toContain(canteen);
+    vi.setSystemTime(new Date('2026-12-28T18:15:00+05:30'));
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
     });
-    expect(under50.map((p) => p.slug)).toEqual(['free-spot']);
+    expect(result.current.filteredPlaces).toContain(canteen);
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it('re-evaluates fixed times at IST midnight and disposes the clock on unmount', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-26T23:59:59+05:30'));
+    window.history.replaceState(null, '', '/eats?time=03:00');
+    const { result, unmount } = renderHook(() => usePlaceFilters([clinic]));
+    expect(result.current.filteredPlaces).toEqual([]);
+    act(() => vi.advanceTimersByTime(1000));
+    expect(result.current.filteredPlaces).toEqual([clinic]);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

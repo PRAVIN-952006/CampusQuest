@@ -1,233 +1,202 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import App from '../../App';
+import { playSfx } from '../../lib/audio';
+import { mockPlaces } from '../../lib/mockPlaces';
+import MapPage from '../map/MapPage';
+import EatsPage from './EatsPage';
 
-const sfxMock = vi.hoisted(() => ({
+vi.mock('../../lib/audio', () => ({
   playSfx: vi.fn(),
-  isMuted: vi.fn(() => false),
+  isMuted: () => false,
   setMuted: vi.fn(),
 }));
 
-vi.mock('../../lib/audio', () => sfxMock);
-
-vi.mock('leaflet', () => ({
-  default: {
-    divIcon: (options: unknown) => options,
-  },
-}));
-
-vi.mock('react-leaflet', () => ({
-  MapContainer: ({ children }: { children?: ReactNode }) => (
-    <div data-testid="mock-map">{children}</div>
-  ),
-  TileLayer: () => null,
-  Marker: ({ children }: { children?: ReactNode }) => <div data-testid="mock-pin">{children}</div>,
-  Popup: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-}));
-
 vi.mock('../../lib/auth', () => ({
-  getAuthConfig: vi.fn(async () => ({ devAuth: false })),
-  getCurrentUser: vi.fn(async () => null),
-  getAuthProviders: vi.fn(async () => ({ github: false, google: false })),
-  devLogin: vi.fn(),
-  logout: vi.fn(),
-  oauthLoginUrl: vi.fn(() => '/auth'),
+  getAuthConfig: async () => ({ devAuth: false }),
+  getCurrentUser: async () => null,
+  getAuthProviders: async () => ({ github: false, google: false }),
 }));
 
-import App from '../../App';
-import { mockPlaces } from '../../lib/mockPlaces';
-import EatsPage from './EatsPage';
-import FilterBar from './FilterBar';
-import { DEFAULT_PLACE_FILTERS } from './usePlaceFilters';
+beforeEach(() => {
+  window.history.replaceState(null, '', '/eats');
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+});
 
-describe('FilterBar & Eats/Map integration', () => {
-  beforeEach(() => {
-    sfxMock.playSfx.mockClear();
-    window.history.replaceState(null, '', '/eats');
-    window.scrollTo = vi.fn();
-  });
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+  vi.useRealTimers();
+});
 
-  afterEach(() => {
-    cleanup();
-  });
+function button(name: string | RegExp) {
+  return screen.getByRole('button', { name });
+}
 
-  it('triggers callbacks and click sfx across controls and mobile toggle', async () => {
-    const user = userEvent.setup();
-    const onQueryChange = vi.fn();
-    const onCategoryChange = vi.fn();
-    const onMaxPriceChange = vi.fn();
-    const onMinRatingChange = vi.fn();
-    const onTimeChange = vi.fn();
-    const onClearFilters = vi.fn();
+function pins() {
+  return Array.from(document.querySelectorAll('.campus-marker'), (pin) =>
+    pin.getAttribute('title'),
+  );
+}
 
-    render(
-      <FilterBar
-        idPrefix="test"
-        filters={{ ...DEFAULT_PLACE_FILTERS, category: 'food' }}
-        activeFilterCount={1}
-        onQueryChange={onQueryChange}
-        onCategoryChange={onCategoryChange}
-        onMaxPriceChange={onMaxPriceChange}
-        onMinRatingChange={onMinRatingChange}
-        onTimeChange={onTimeChange}
-        onClearFilters={onClearFilters}
-      />,
-    );
-
-    await user.click(screen.getByRole('button', { name: 'study' }));
-    expect(onCategoryChange).toHaveBeenCalledWith('study');
-
-    await user.click(screen.getByRole('button', { name: 'Under ₹50' }));
-    expect(onMaxPriceChange).toHaveBeenCalledWith(50);
-
-    await user.click(screen.getByRole('button', { name: '4+' }));
-    expect(onMinRatingChange).toHaveBeenCalledWith(4);
-
-    await user.click(screen.getByRole('button', { name: 'Open at 3 AM' }));
-    expect(onTimeChange).toHaveBeenCalledWith('03:00');
-
-    const mobileToggle = screen.getByRole('button', { name: /^Filters/i });
-    expect(mobileToggle.getAttribute('aria-expanded')).toBe('false');
-    await user.click(mobileToggle);
-    expect(mobileToggle.getAttribute('aria-expanded')).toBe('true');
-
-    await user.click(screen.getByRole('button', { name: 'Clear Filters' }));
-    expect(onClearFilters).toHaveBeenCalledTimes(1);
-
-    expect(sfxMock.playSfx).toHaveBeenCalledWith('click');
-    expect(sfxMock.playSfx.mock.calls.length).toBeGreaterThanOrEqual(6);
-  });
-
-  it('opens custom TimePicker and emits validated 24-hour time', async () => {
-    const user = userEvent.setup();
-    const onTimeChange = vi.fn();
-
-    render(
-      <FilterBar
-        idPrefix="time-test"
-        filters={DEFAULT_PLACE_FILTERS}
-        activeFilterCount={0}
-        onQueryChange={vi.fn()}
-        onCategoryChange={vi.fn()}
-        onMaxPriceChange={vi.fn()}
-        onMinRatingChange={vi.fn()}
-        onTimeChange={onTimeChange}
-        onClearFilters={vi.fn()}
-      />,
-    );
-
-    expect(screen.queryByRole('button', { name: 'Clear Filters' })).toBeNull();
-
-    await user.click(screen.getByRole('button', { name: 'Custom Time' }));
-    const hoursInput = screen.getByLabelText('Custom time (IST) hours');
-    const minutesInput = screen.getByLabelText('Custom time (IST) minutes');
-
-    await user.type(hoursInput, '21');
-    await user.type(minutesInput, '30');
-
-    expect(onTimeChange).toHaveBeenCalledWith('21:30');
-  });
-
-  it('replaces old Eats controls, shows EmptyStateCard on zero matches, and resets cleanly', async () => {
+describe('FilterBar', () => {
+  it('opens the compact panel by keyboard, plays a click per toggle and shows the active count', async () => {
     const user = userEvent.setup();
     render(<EatsPage />);
-
-    // Only one search box (no stacked duplicate search bars)
-    expect(screen.getAllByRole('searchbox')).toHaveLength(1);
-    expect(screen.getByRole('status').textContent).toContain(`${mockPlaces.length} places`);
-
-    await user.type(screen.getByRole('searchbox'), 'nonexistent-place-xyz');
-    expect(screen.getByText('No food spots found')).toBeTruthy();
-
-    const clearButtons = screen.getAllByRole('button', { name: 'Clear Filters' });
-    await user.click(clearButtons[clearButtons.length - 1]!);
-
-    expect(screen.getByRole('status').textContent).toContain(`${mockPlaces.length} places`);
+    const toggle = button('Filters');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('button', { name: 'Clear Filters' })).toBeNull();
+    toggle.focus();
+    await user.keyboard('{Enter}');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    await user.click(button('study'));
+    await user.click(button('Up to ₹50'));
+    await user.click(button('4+'));
+    expect(toggle.textContent).toContain('3');
+    expect(screen.getByRole('status').textContent).toBe('1 place');
+    expect(vi.mocked(playSfx).mock.calls).toEqual([['click'], ['click'], ['click'], ['click']]);
+    await user.click(button('Clear Filters'));
+    expect(document.activeElement).toBe(screen.getByRole('searchbox'));
     expect(window.location.search).toBe('');
   });
 
-  it('keeps active filters synced when switching between Eats and Map tabs', async () => {
+  it('keeps a single hours selection when editing 03:00 and restoring history', async () => {
     const user = userEvent.setup();
-    window.history.replaceState(null, '', '/eats');
+    render(<EatsPage />);
+    await user.click(button('Open Now'));
+    await user.click(button('Custom Time'));
+    expect(button('Open Now').getAttribute('aria-pressed')).toBe('false');
+    expect(window.location.search).toBe('');
+    await user.type(screen.getByLabelText('Custom time (IST) hours'), '03');
+    const minutes = screen.getByLabelText('Custom time (IST) minutes');
+    await user.type(minutes, '00');
+    expect(window.location.search).toBe('?time=03%3A00');
+    expect(button('Open at 3 AM').getAttribute('aria-pressed')).toBe('false');
+    expect(document.activeElement).toBe(minutes);
+    await user.keyboard('{ArrowUp}');
+    expect(window.location.search).toBe('?time=03%3A01');
+    await user.click(button('Clear Custom time (IST)'));
+    expect(window.location.search).toBe('');
+    expect(document.activeElement).toBe(screen.getByLabelText('Custom time (IST) hours'));
+    act(() => {
+      window.history.replaceState(null, '', '/eats?category=study&time=24:10');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(screen.queryByRole('spinbutton', { name: /minutes/ })).toBeNull();
+    expect(button('Any Time').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText(mockPlaces[4]!.name)).toBeTruthy();
+    expect(window.location.search).toBe('?category=study');
+  });
 
+  it('displays and removes URL-only price and fractional rating choices', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', '/eats?maxPrice=75&minRating=3.5');
+    render(<EatsPage />);
+    for (const label of ['Up to ₹75', '3.5+']) {
+      const pill = button(label);
+      expect(pill.getAttribute('aria-pressed')).toBe('true');
+      await user.click(pill);
+      expect(screen.queryByRole('button', { name: label })).toBeNull();
+    }
+    expect(window.location.search).toBe('');
+  });
+});
+
+describe('Eats and Map', () => {
+  it('shares the five active filters in native links, live pins, reloads and reverse navigation', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', '/eats/?ref=landing#results');
+    const view = render(<App />);
+    await user.type(screen.getByRole('searchbox'), 'HOSTEL');
+    await user.click(button('food'));
+    await user.click(button('Up to ₹50'));
+    await user.click(button('4+'));
+    await user.click(button('Open at 3 AM'));
+    const query = '?q=HOSTEL&category=food&maxPrice=50&minRating=4&time=03%3A00';
+    expect(screen.getByRole('status').textContent).toBe('1 place');
+    expect(screen.getByText(mockPlaces[0]!.name)).toBeTruthy();
+    const map = screen.getByRole('link', { name: 'Map' });
+    expect(map.getAttribute('href')).toBe('/map' + query);
+    expect(screen.getByRole('link', { name: 'Explore' }).getAttribute('href')).toBe('/explore');
+    await user.click(map);
+    expect(window.location.search).toBe(query);
+    expect(pins()).toEqual([mockPlaces[0]!.name]);
+    view.unmount();
     render(<App />);
-
-    // Turn on "Open at 3 AM" and "food" on Eats
-    await user.click(screen.getByRole('button', { name: 'food' }));
-    await user.click(screen.getByRole('button', { name: 'Open at 3 AM' }));
-
-    expect(window.location.search).toContain('category=food');
-    expect(window.location.search).toContain('time=03%3A00');
-    expect(screen.getByText('BH-1 Nescafe & Night Canteen')).toBeTruthy();
-    expect(screen.queryByText('Jhalwa Chauraha Chai & Samosa Corner')).toBeNull();
-
-    // Switch to Map via Navbar
-    const nav = screen.getByRole('navigation', { name: 'Primary navigation' });
-    await user.click(within(nav).getByRole('link', { name: 'Map' }));
-
-    expect(window.location.pathname).toBe('/map');
-    expect(window.location.search).toContain('category=food');
-    expect(window.location.search).toContain('time=03%3A00');
-
-    // MapPage should show only the 1 matching overnight food pin
-    expect(screen.getByRole('button', { name: 'Open at 3 AM' }).getAttribute('aria-pressed')).toBe(
-      'true',
-    );
-    expect(screen.getAllByTestId('mock-pin')).toHaveLength(1);
-    expect(screen.getByRole('status').textContent).toContain('1 pin');
-
-    // Navigating away to Explore drops filter query params cleanly
-    await user.click(within(nav).getByRole('link', { name: 'Explore' }));
-    expect(window.location.pathname).toBe('/explore');
+    expect(pins()).toEqual([mockPlaces[0]!.name]);
+    expect(button('Open at 3 AM').getAttribute('aria-pressed')).toBe('true');
+    await user.clear(screen.getByRole('searchbox'));
+    await user.click(button('Any Time'));
+    expect(pins()).toEqual([mockPlaces[0]!.name, mockPlaces[1]!.name]);
+    await user.click(screen.getByRole('link', { name: 'Eats' }));
+    expect(screen.getByRole('status').textContent).toBe('2 places');
+    expect(window.location.search).toBe('?category=food&maxPrice=50&minRating=4');
+    await user.click(screen.getByRole('link', { name: 'Explore' }));
     expect(window.location.search).toBe('');
   });
 
-  it('shows EmptyStateCard on MapPage when 0 pins match and restores all pins on Clear Filters', async () => {
-    const user = userEvent.setup();
-    window.history.replaceState(null, '', '/map?q=nonexistent-pin-xyz');
+  it.each([
+    ['/eats', EatsPage, 'No food spots found', 'places'],
+    ['/map', MapPage, 'No pins here', 'pins'],
+  ] as const)(
+    'clears the empty state and restores keyboard focus on %s',
+    async (path, Page, heading, unit) => {
+      const user = userEvent.setup();
+      window.history.replaceState(null, '', path + '?time=01:30&category=food');
+      const { container } = render(<Page />);
+      const map = container.querySelector('.leaflet-container');
+      const search = screen.getByRole('searchbox');
+      await user.type(search, 'xyz?');
+      expect(screen.getByRole('status').textContent).toBe(
+        path === '/map' ? 'Open at 1:30 AM IST 0 pins' : '0 places',
+      );
+      expect(pins()).toEqual([]);
+      const empty = screen.getByRole('region', { name: heading });
+      within(empty).getByRole('button', { name: 'Clear Filters' }).focus();
+      await user.keyboard(' ');
+      expect(window.location.search).toBe('');
+      expect(document.activeElement).toBe(search);
+      expect(screen.queryByLabelText('Custom time (IST) hours')).toBeNull();
+      expect(screen.getByRole('status').textContent).toBe(`${mockPlaces.length} ${unit}`);
+      if (path === '/map') {
+        expect(map).toBeTruthy();
+        expect(container.querySelector('.leaflet-container')).toBe(map);
+        expect(pins()).toEqual(mockPlaces.map((place) => place.name));
+      }
+    },
+  );
 
-    render(<App />);
-
-    expect(screen.getByText(/0 pins/i)).toBeTruthy();
-    expect(screen.queryAllByTestId('mock-pin')).toHaveLength(0);
-
-    const clearButtons = screen.getAllByRole('button', { name: 'Clear Filters' });
-    await user.click(clearButtons[clearButtons.length - 1]!);
-
-    expect(window.location.search).toBe('');
-    expect(screen.getAllByTestId('mock-pin').length).toBeGreaterThan(0);
+  it('updates a still-open detail sheet when the last match closes', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-29T03:29:59+05:30'));
+    window.history.replaceState(null, '', '/eats?time=now');
+    const { container } = render(<EatsPage />);
+    const dialog = container.querySelector('dialog')!;
+    dialog.showModal = () => dialog.setAttribute('open', '');
+    fireEvent.click(button(/BH-1 Nescafe/));
+    expect(within(dialog).getByText('Open now')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(1000));
+    expect(within(dialog).getByText('Closed now')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('0 places');
   });
 
-  it('renders custom URL budget and rating pills and clears them when clicked', async () => {
-    const user = userEvent.setup();
-    const onMaxPriceChange = vi.fn();
-    const onMinRatingChange = vi.fn();
-
-    render(
-      <FilterBar
-        idPrefix="custom-pills"
-        filters={{ ...DEFAULT_PLACE_FILTERS, maxPrice: 75, minRating: 3.5 }}
-        activeFilterCount={2}
-        onQueryChange={vi.fn()}
-        onCategoryChange={vi.fn()}
-        onMaxPriceChange={onMaxPriceChange}
-        onMinRatingChange={onMinRatingChange}
-        onTimeChange={vi.fn()}
-        onClearFilters={vi.fn()}
-      />,
-    );
-
-    const customPrice = screen.getByRole('button', { name: 'Under ₹75' });
-    const customRating = screen.getByRole('button', { name: '3.5+' });
-    expect(customPrice.getAttribute('aria-pressed')).toBe('true');
-    expect(customRating.getAttribute('aria-pressed')).toBe('true');
-
-    await user.click(customPrice);
-    await user.click(customRating);
-
-    expect(onMaxPriceChange).toHaveBeenCalledWith(null);
-    expect(onMinRatingChange).toHaveBeenCalledWith(null);
+  it('shows Sunday clinic hours on both the card and the actual Leaflet popup', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-27T00:10:00+05:30'));
+    window.history.replaceState(null, '', '/eats?q=ambulance&time=03:00');
+    const view = render(<EatsPage />);
+    expect(button(/Health Centre/).textContent).toContain('Open at 3:00 AM IST');
+    view.unmount();
+    window.history.replaceState(null, '', '/map?q=ambulance&time=03:00');
+    render(<MapPage />);
+    fireEvent.click(button(/Health Centre/));
+    expect(screen.getByRole('status').textContent).toContain('Open at 3:00 AM IST');
+    expect(
+      screen.getByText('Open at 3:00 AM IST', { selector: '.campus-popup-meta span' }),
+    ).toBeTruthy();
+    expect(screen.queryByText('Hours unlisted')).toBeNull();
   });
 });

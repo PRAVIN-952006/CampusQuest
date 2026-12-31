@@ -134,15 +134,11 @@ export default function App({ initialPath, initialRole = 'student' }: AppProps) 
 
   const activeTab = resolveTab(pathname, role);
 
-  const navigate = (nextPath: `/${TabId}`) => {
+  const navigate = (nextPath: `/${TabId}`, search = '') => {
     setPathname(nextPath);
     if (typeof window !== 'undefined' && window.location.pathname !== nextPath) {
       window.scrollTo(0, 0);
-      const isSharedFilterSwitch =
-        (window.location.pathname === '/eats' || window.location.pathname === '/map') &&
-        (nextPath === '/eats' || nextPath === '/map');
-      const nextUrl = isSharedFilterSwitch ? `${nextPath}${window.location.search}` : nextPath;
-      window.history.pushState(null, '', nextUrl);
+      window.history.pushState(null, '', nextPath + search);
     }
   };
 

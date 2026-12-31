@@ -7,6 +7,7 @@ import maggi from '../../../../../assets/sprites/maggi-bowl.png';
 import sign from '../../../../../assets/sprites/campus-signpost.png';
 import PixelIcon from '../../components/PixelIcon';
 import { formatPriceRange, getPlaceStatus, type Place } from '../../lib/mockPlaces';
+import { statusAt, type FilterTime } from './usePlaceFilters';
 
 const artwork: Record<string, ReactNode> = {
   'bh1-nescafe-night-canteen': <img src={maggi} alt="" />,
@@ -40,20 +41,37 @@ const statusColors = {
   'Hours unlisted': 'text-muted',
 };
 
-export function PlaceBadges({ place }: { place: Place }) {
-  const status = getPlaceStatus(place);
+interface PlaceSummaryProps {
+  place: Place;
+  filterTime?: FilterTime;
+}
+
+export function PlaceBadges({ place, filterTime }: PlaceSummaryProps) {
+  const status = filterTime ? statusAt(place, filterTime) : getPlaceStatus(place);
   return (
     <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold sm:text-sm">
       <span className="place-category">{place.category}</span>
       <span className={statusColors[status]}>
         <span className="mr-1.5 inline-block size-2 bg-current align-middle" />
         {status}
+        {filterTime && ` ${filterTime.label}`}
       </span>
+      {place.averageRating != null && (
+        <span>
+          <span aria-hidden="true">★ </span>
+          {place.averageRating}
+          <span className="sr-only"> out of 5</span>
+        </span>
+      )}
     </span>
   );
 }
 
-export default function PlaceCard({ place, onSelect }: { place: Place; onSelect: () => void }) {
+export default function PlaceCard({
+  place,
+  filterTime,
+  onSelect,
+}: PlaceSummaryProps & { onSelect: () => void }) {
   return (
     <button
       type="button"
@@ -66,7 +84,7 @@ export default function PlaceCard({ place, onSelect }: { place: Place; onSelect:
         {artwork[place.slug] ?? <img src={sign} alt="" />}
       </span>
       <span className="min-w-0 flex-1">
-        <PlaceBadges place={place} />
+        <PlaceBadges place={place} filterTime={filterTime} />
         <span className="my-1.5 block text-base leading-tight font-bold text-pretty lg:text-xl">
           {place.name}
         </span>
