@@ -540,6 +540,42 @@ describe('TimePicker', () => {
     expect(hours.getAttribute('aria-describedby')).toContain(helperEl.id);
   });
 
+
+  it('clears the controlled and hidden form value when both segments are erased via keyboard', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+
+    function Wrapper() {
+      const [time, setTime] = useState('18:30');
+      return (
+        <TimePicker
+          label="Opening Time"
+          name="openTime"
+          value={time}
+          onChange={(next) => {
+            onChange(next);
+            setTime(next);
+          }}
+        />
+      );
+    }
+
+    const { container } = render(<Wrapper />);
+    const hours = screen.getByLabelText('Opening Time hours') as HTMLInputElement;
+    const minutes = screen.getByLabelText('Opening Time minutes') as HTMLInputElement;
+    const hidden = container.querySelector('input[type="hidden"][name="openTime"]') as HTMLInputElement;
+
+    expect(hidden.value).toBe('18:30');
+
+    await user.clear(minutes);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(hidden.value).toBe('18:30');
+
+    await user.clear(hours);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenLastCalledWith('');
+    expect(hidden.value).toBe('');
+    });
   it('closes quick time popover on Escape from inside the panel and on outside click', async () => {
     const user = userEvent.setup();
     render(
@@ -581,5 +617,6 @@ describe('TimePicker', () => {
     rerender(<TimePicker label="Closing Time" value="22:00" onChange={vi.fn()} disabled />);
     expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('region', { name: 'Closing Time quick selector' })).toBeNull();
+
   });
 });
