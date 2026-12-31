@@ -1,5 +1,8 @@
+// @vitest-environment jsdom
+import { cleanup, render } from '@testing-library/react';
 import { PLACE_CATEGORIES } from '@campusquest/shared';
-import { describe, expect, it } from 'vitest';
+import type { ReactNode, Ref } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatPriceRange, getPlaceStatus, mockPlaces } from '../../lib/mockPlaces';
 import {
   CAMPUS_VIEW,
@@ -96,5 +99,116 @@ describe('Map places and quick-jump helpers', () => {
       expect(target.zoom).toBeGreaterThanOrEqual(MAP_MIN_ZOOM);
       expect(target.zoom).toBeLessThanOrEqual(MAP_MAX_ZOOM);
     }
+  });
+});
+
+const leafletMarkerState = vi.hoisted(() => ({
+  element: null as HTMLElement | null,
+  lastIcon: undefined as unknown,
+  mounted: false,
+}));
+
+vi.mock('leaflet', () => ({
+  default: {
+    divIcon: (options: unknown) => ({ ...(options as object) }),
+  },
+}));
+
+vi.mock('react-leaflet', async () => {
+  const React = await import('react');
+
+  const Marker = React.forwardRef(function MockMarker(
+    {
+      icon,
+      title,
+      eventHandlers,
+      children,
+    }: {
+      icon: unknown;
+      title?: string;
+      eventHandlers?: { add?: (event: { target: { getElement: () => HTMLElement | null } }) => void };
+      children?: ReactNode;
+    },
+    ref: Ref<{ getElement: () => HTMLElement | null }>,
+  ) {
+    const hostRef = React.useRef<HTMLDivElement | null>(null);
+
+    const api = React.useMemo(
+      () => ({
+        getElement: () => leafletMarkerState.element,
+      }),
+      [],
+    );
+
+    React.useImperativeHandle(ref, () => api, [api]);
+
+    React.useLayoutEffect(() => {
+      const host = hostRef.current;
+      if (!host) return;
+
+      // Mirror Leaflet Marker.setIcon(): replacing the icon swaps out the DOM node without re-firing `add`.
+      if (!leafletMarkerState.mounted || leafletMarkerState.lastIcon !== icon) {
+        host.innerHTML = '';
+        const node = document.createElement('div');
+        node.className = 'leaflet-marker-icon campus-marker';
+        host.appendChild(node);
+        leafletMarkerState.element = node;
+        leafletMarkerState.lastIcon = icon;
+      }
+
+      if (leafletMarkerState.element && title !== undefined) {
+        leafletMarkerState.element.setAttribute('title', title);
+      }
+
+      if (!leafletMarkerState.mounted) {
+        leafletMarkerState.mounted = true;
+        eventHandlers?.add?.({ target: api });
+      }
+    });
+
+    return (
+      <div>
+        <div ref={hostRef} />
+        {children}
+      </div>
+    );
+  });
+
+  return {
+    Marker,
+    Popup: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  };
+});
+
+import CategoryMarker from './CategoryMarker';
+
+afterEach(() => {
+  cleanup();
+  leafletMarkerState.element = null;
+  leafletMarkerState.lastIcon = undefined;
+  leafletMarkerState.mounted = false;
+});
+
+describe('CategoryMarker accessibility label sync', () => {
+  it('keeps the marker aria-label synchronized when place name or category updates', () => {
+    const basePlace = mockPlaces[0]!;
+    const onSelectPlace = vi.fn();
+
+    const { rerender } = render(<CategoryMarker place={basePlace} onSelectPlace={onSelectPlace} />);
+    expect(leafletMarkerState.element?.getAttribute('aria-label')).toBe(
+      getMarkerAriaLabel(basePlace),
+    );
+
+    const renamed = { ...basePlace, name: 'Updated Night Canteen' };
+    rerender(<CategoryMarker place={renamed} onSelectPlace={onSelectPlace} />);
+    expect(leafletMarkerState.element?.getAttribute('aria-label')).toBe(
+      'Updated Night Canteen (Food)',
+    );
+
+    const recategorized = { ...renamed, category: 'study' as const };
+    rerender(<CategoryMarker place={recategorized} onSelectPlace={onSelectPlace} />);
+    expect(leafletMarkerState.element?.getAttribute('aria-label')).toBe(
+      'Updated Night Canteen (Study)',
+    );
   });
 });
