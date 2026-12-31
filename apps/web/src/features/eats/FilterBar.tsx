@@ -1,11 +1,12 @@
 import { PLACE_CATEGORIES } from '@campusquest/shared';
-import { useState } from 'react';
+import { useState, type RefObject } from 'react';
 import { playSfx } from '../../lib/audio';
 import { formatTime } from '../../lib/mockPlaces';
 import { emptyFilters, type PlaceFilters } from './usePlaceFilters';
 
 interface FilterBarProps {
   filters: PlaceFilters;
+  searchInput?: RefObject<HTMLInputElement | null>;
   update: (changes: Partial<PlaceFilters>) => void;
 }
 
@@ -45,7 +46,7 @@ const groups = [
   },
 ] as const;
 
-export default function FilterBar({ filters, update }: FilterBarProps) {
+export default function FilterBar({ filters, update, searchInput }: FilterBarProps) {
   const [expanded, setExpanded] = useState(false);
   const active = Object.values(filters).some(Boolean);
   const summary = groups
@@ -69,6 +70,7 @@ export default function FilterBar({ filters, update }: FilterBarProps) {
     >
       <div className="flex flex-wrap items-center gap-2">
         <input
+          ref={searchInput}
           type="search"
           aria-label="Search places, menu items or areas"
           placeholder="Search places"
@@ -94,7 +96,10 @@ export default function FilterBar({ filters, update }: FilterBarProps) {
             <button
               type="button"
               className="min-h-10 shrink-0 cursor-pointer text-sm font-bold underline underline-offset-4 lg:px-3"
-              onClick={() => choose(emptyFilters)}
+              onClick={() => {
+                choose(emptyFilters);
+                searchInput?.current?.focus();
+              }}
             >
               Clear Filters
             </button>

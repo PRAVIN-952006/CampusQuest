@@ -5,7 +5,10 @@ import { listPlaces, getPlaceById } from '../modules/places/places.service.js';
 
 const querySchema = z.object({
   category: placeCategorySchema.optional(),
-  search: z.string().trim().min(1).max(100).optional(),
+  search: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    z.string().trim().min(1).max(100).optional(),
+  ),
 });
 
 const paramsSchema = z.object({

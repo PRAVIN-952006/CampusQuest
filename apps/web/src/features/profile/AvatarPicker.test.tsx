@@ -135,4 +135,19 @@ describe('AvatarPicker & ProfilePage rendering', () => {
     await user.keyboard('{End}');
     expect(document.activeElement).toBe(last);
   });
+
+  it('uses roving tabIndex so only the selected radio is a tab stop', () => {
+    const { rerender } = render(<AvatarPicker selectedId={AVATARS[0]!.id} onSelect={vi.fn()} />);
+
+    const radios = screen.getAllByRole('radio');
+    expect(radios[0]?.tabIndex).toBe(0);
+    for (const radio of radios.slice(1)) {
+      expect(radio.tabIndex).toBe(-1);
+    }
+
+    rerender(<AvatarPicker selectedId={AVATARS[2]!.id} onSelect={vi.fn()} />);
+    const updated = screen.getAllByRole('radio');
+    expect(updated[2]?.tabIndex).toBe(0);
+    expect(updated[0]?.tabIndex).toBe(-1);
+  });
 });

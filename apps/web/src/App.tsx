@@ -30,8 +30,16 @@ const VALID_TABS: ReadonlySet<string> = new Set<TabId>([
   'admin',
 ]);
 
+function getFirstSegment(pathname: string): string {
+  return pathname.replace(/^\/+|\/+$/g, '').split('/')[0] ?? '';
+}
+
+function isAdminPath(pathname: string): boolean {
+  return getFirstSegment(pathname) === 'admin';
+}
+
 function resolveTab(pathname: string, role: UserRole): TabId {
-  const segment = pathname.replace(/^\/+|\/+$/g, '').split('/')[0] ?? '';
+  const segment = getFirstSegment(pathname);
   if (!VALID_TABS.has(segment)) {
     return 'explore';
   }
@@ -68,8 +76,8 @@ export default function App({ initialPath, initialRole = 'student' }: AppProps) 
 
     async function restoreSession() {
       try {
-        const [config, profile, availableProviders] =
-          await Promise.all([
+        const [configResult, profileResult, providersResult] =
+          await Promise.allSettled([
             getAuthConfig(),
             getCurrentUser(),
             getAuthProviders(),
@@ -77,12 +85,18 @@ export default function App({ initialPath, initialRole = 'student' }: AppProps) 
 
         if (!active) return;
 
-        setDevAuth(import.meta.env.DEV && config.devAuth);
-        setUser(profile);
-        setProviders(availableProviders);
-      } catch {
-        if (active) {
+        if (configResult.status === 'fulfilled') {
+          setDevAuth(import.meta.env.DEV && configResult.value.devAuth);
+        }
+
+        if (profileResult.status === 'fulfilled') {
+          setUser(profileResult.value);
+        } else {
           setAuthError('Unable to connect to authentication service.');
+        }
+
+        if (providersResult.status === 'fulfilled') {
+          setProviders(providersResult.value);
         }
       } finally {
         if (active) setLoading(false);
@@ -112,7 +126,7 @@ export default function App({ initialPath, initialRole = 'student' }: AppProps) 
     if (typeof window === 'undefined') {
       return;
     }
-    if (!loading && role !== 'moderator' && pathname.startsWith('/admin')) {
+    if (!loading && role !== 'moderator' && isAdminPath(pathname)) {
       window.history.replaceState(null, '', '/explore');
       setPathname('/explore');
     }
@@ -141,10 +155,7 @@ export default function App({ initialPath, initialRole = 'student' }: AppProps) 
       const profile = await devLogin(nextRole);
       setUser(profile);
 
-      if (
-        profile.role !== 'moderator' &&
-        pathname.startsWith('/admin')
-      ) {
+      if (profile.role !== 'moderator' && isAdminPath(pathname)) {
         navigate('/explore');
       }
     } catch {

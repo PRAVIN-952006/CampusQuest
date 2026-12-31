@@ -5,7 +5,7 @@ import cat from '../../../../../assets/sprites/campus-cat.png';
 import RetroCard from '../../components/RetroCard';
 import EmptyStateCard from '../../components/ui/EmptyStateCard';
 import FilterBar from './FilterBar';
-import { usePlaceFilters, FilterTime } from './usePlaceFilters';
+import { emptyFilters, usePlaceFilters, FilterTime } from './usePlaceFilters';
 import { sampleTimeLabel, type Place } from '../../lib/mockPlaces';
 import PlaceCard from './PlaceCard';
 import PlaceDetailSheet from './PlaceDetailSheet';
@@ -14,6 +14,7 @@ import './eats.css';
 export default function EatsPage() {
   const { filters, update, results } = usePlaceFilters();
   const [selected, setSelected] = useState<Place | null>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const sheet = useRef<HTMLDialogElement>(null);
 
   function showPlace(place: Place) {
@@ -37,7 +38,7 @@ export default function EatsPage() {
         <img className="sprite eats-cat" src={cat} alt="" />
       </RetroCard>
 
-      <FilterBar filters={filters} update={update} />
+      <FilterBar filters={filters} update={update} searchInput={searchInput} />
       <div className="mt-5 mb-3 flex flex-wrap items-center justify-between gap-2">
         <p role="status" className="font-bold">
           {results.length} {results.length === 1 ? 'place' : 'places'}
@@ -60,6 +61,11 @@ export default function EatsPage() {
             view="eats"
             title="No matching places"
             description="Try a different time or clear your filters."
+            actionLabel="Clear search and filters"
+            onAction={() => {
+              update(emptyFilters);
+              searchInput.current?.focus();
+            }}
           />
         )}
         <PlaceDetailSheet ref={sheet} place={selected} />
