@@ -7,7 +7,7 @@ import maggi from '../../../../../assets/sprites/maggi-bowl.png';
 import sign from '../../../../../assets/sprites/campus-signpost.png';
 import PixelIcon from '../../components/PixelIcon';
 import { formatPriceRange, getPlaceStatus, type Place } from '../../lib/mockPlaces';
-import { statusAt, type FilterTime } from './usePlaceFilters';
+import { getPlaceRating, statusAt, type FilterTime } from './usePlaceFilters';
 
 const artwork: Record<string, ReactNode> = {
   'bh1-nescafe-night-canteen': <img src={maggi} alt="" />,
@@ -47,6 +47,7 @@ interface PlaceSummaryProps {
 }
 
 export function PlaceBadges({ place, filterTime }: PlaceSummaryProps) {
+  const rating = getPlaceRating(place);
   const status = filterTime ? statusAt(place, filterTime) : getPlaceStatus(place);
   return (
     <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold sm:text-sm">
@@ -56,10 +57,10 @@ export function PlaceBadges({ place, filterTime }: PlaceSummaryProps) {
         {status}
         {filterTime && ` ${filterTime.label}`}
       </span>
-      {place.averageRating != null && (
+      {rating !== null && (
         <span>
           <span aria-hidden="true">★ </span>
-          {place.averageRating}
+          {rating}
           <span className="sr-only"> out of 5</span>
         </span>
       )}

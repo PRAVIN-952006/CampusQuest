@@ -97,8 +97,10 @@ export default function MapPage(_props: MapPageProps) {
             </button>
           ))}
         </div>
-        <p role="status" className="text-right text-sm font-bold text-muted">
-          {filterTime && <span className="block text-xs">Open {filterTime.label} </span>}
+        <p role="status" className="min-w-0 flex-1 text-right text-sm font-bold text-muted">
+          {filterTime && (
+            <span className="block text-xs text-balance">Open {filterTime.label} </span>
+          )}
           {filteredPlaces.length} {filteredPlaces.length === 1 ? 'pin' : 'pins'}
         </p>
       </div>
@@ -109,7 +111,7 @@ export default function MapPage(_props: MapPageProps) {
           <EmptyStateCard
             view="map"
             className="col-start-1 row-start-1 self-start"
-            actionLabel="Clear Filters"
+            actionLabel="Clear search and filters"
             onAction={controls.clearFilters}
           />
         )}

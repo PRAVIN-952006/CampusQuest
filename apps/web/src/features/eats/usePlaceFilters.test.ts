@@ -103,6 +103,7 @@ describe('search and combined filters', () => {
 
   it('prefers the API average and excludes missing or invalid reviews only with an active minimum', () => {
     expect(getPlaceRating({ averageRating: 3, rating: 5 })).toBe(3);
+    expect(getPlaceRating({ averageRating: null, rating: 5 })).toBeNull();
     const unrated = [{}, ...[null, NaN, 0, 6].map((averageRating) => ({ averageRating }))];
     const rated = [{ avgRating: 3 }, { rating: 4 }, { averageRating: 5 }];
     const places = [...unrated, ...rated];

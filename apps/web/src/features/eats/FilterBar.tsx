@@ -1,5 +1,5 @@
 import { PLACE_CATEGORIES } from '@campusquest/shared';
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { TimePicker } from '../../components/forms';
 import { playSfx } from '../../lib/audio';
 import {
@@ -27,6 +27,57 @@ function FilterGroup({ label, children }: { label: string; children: ReactNode }
   );
 }
 
+const limits = {
+  maxPrice: {
+    label: 'Budget',
+    reset: 'All',
+    options: [50, 150],
+    format: (value: number) => (value === 0 ? 'Free' : `Up to ₹${value}`),
+  },
+  minRating: {
+    label: 'Rating',
+    reset: 'Any',
+    options: [3, 4],
+    format: (value: number) => `${value}+`,
+  },
+};
+
+function LimitGroup({
+  name,
+  value,
+  onChange,
+}: {
+  name: keyof typeof limits;
+  value: number | null;
+  onChange: (next: number | null) => void;
+}) {
+  const resetRef = useRef<HTMLButtonElement>(null);
+  const { label, reset, options, format } = limits[name];
+  const fromLink = value !== null && !options.includes(value);
+  const choices = fromLink ? [null, ...options, value] : [null, ...options];
+
+  return (
+    <FilterGroup label={label}>
+      {choices.map((option) => (
+        <button
+          key={option ?? reset}
+          ref={option === null ? resetRef : undefined}
+          type="button"
+          className="filter-pill"
+          aria-pressed={option === value}
+          onClick={() => {
+            // A non-preset choice disappears when deselected.
+            if (fromLink && option === value) resetRef.current?.focus();
+            onChange(option === value ? null : option);
+          }}
+        >
+          {option === null ? reset : format(option)}
+        </button>
+      ))}
+    </FilterGroup>
+  );
+}
+
 const categories = ['all', ...PLACE_CATEGORIES] as const;
 const hours = [
   ['any', 'Any Time'],
@@ -47,6 +98,13 @@ export default function FilterBar({
   const [mobileOpen, setMobileOpen] = useState(false);
   const { q, category, maxPrice, minRating, time } = filters;
   const active = countActiveFilters(filters);
+  const summary = [
+    category !== 'all' && category,
+    maxPrice !== null && limits.maxPrice.format(maxPrice),
+    minRating !== null && `${limits.minRating.format(minRating)} stars`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const custom = editingTime || !hours.some(([value]) => value === time);
 
   function select<K extends keyof PlaceFilters>(key: K, value: PlaceFilters[K]) {
@@ -74,7 +132,7 @@ export default function FilterBar({
             fill="none"
             stroke="currentColor"
             strokeWidth="2.5"
-            className="shrink-0 text-muted"
+            className="hidden shrink-0 text-muted min-[380px]:block"
           >
             <circle cx="7" cy="7" r="5.5" />
             <path d="m11 11 6 6" />
@@ -93,6 +151,7 @@ export default function FilterBar({
           type="button"
           aria-expanded={mobileOpen}
           aria-controls={panelId}
+          aria-describedby={!mobileOpen && summary ? `${panelId}-summary` : undefined}
           onClick={() => {
             playSfx('click');
             setMobileOpen(!mobileOpen);
@@ -120,6 +179,14 @@ export default function FilterBar({
           </button>
         )}
       </div>
+      {!mobileOpen && summary && (
+        <p
+          id={`${panelId}-summary`}
+          className="mt-2 text-xs font-bold text-muted first-letter:uppercase sm:hidden"
+        >
+          {summary}
+        </p>
+      )}
       <div
         id={panelId}
         className={`filter-panel mt-3 gap-3 border-t-2 border-dashed pt-3 ${mobileOpen ? 'grid' : 'hidden sm:grid'}`}
@@ -138,32 +205,16 @@ export default function FilterBar({
           ))}
         </FilterGroup>
         <div className="flex min-w-0 flex-wrap gap-x-5 gap-y-2.5">
-          <FilterGroup label="Budget">
-            {[...new Set([null, 50, 150, maxPrice])].map((value) => (
-              <button
-                key={value ?? 'all'}
-                type="button"
-                aria-pressed={maxPrice === value}
-                onClick={() => select('maxPrice', maxPrice === value ? null : value)}
-                className="filter-pill"
-              >
-                {value === null ? 'All' : value === 0 ? 'Free' : `Up to ₹${value}`}
-              </button>
-            ))}
-          </FilterGroup>
-          <FilterGroup label="Rating">
-            {[...new Set([null, 3, 4, minRating])].map((value) => (
-              <button
-                key={value ?? 'any'}
-                type="button"
-                aria-pressed={minRating === value}
-                onClick={() => select('minRating', minRating === value ? null : value)}
-                className="filter-pill"
-              >
-                {value === null ? 'Any' : `${value}+`}
-              </button>
-            ))}
-          </FilterGroup>
+          <LimitGroup
+            name="maxPrice"
+            value={maxPrice}
+            onChange={(value) => select('maxPrice', value)}
+          />
+          <LimitGroup
+            name="minRating"
+            value={minRating}
+            onChange={(value) => select('minRating', value)}
+          />
           <FilterGroup label="Hours (IST)">
             {hours.map(([value, label]) => (
               <button
@@ -186,7 +237,7 @@ export default function FilterBar({
               }}
               className="filter-pill"
             >
-              Custom Time
+              Custom Time{custom && time !== 'any' && ` · ${time}`}
             </button>
           </FilterGroup>
         </div>
@@ -199,7 +250,7 @@ export default function FilterBar({
               setEditingTime(true);
               select('time', value || 'any');
             }}
-            helperText="24-hour IST time (e.g. 03:00 or 21:30)"
+            helperText="Enter a 24-hour time in IST. Use × to clear."
           />
         )}
       </div>

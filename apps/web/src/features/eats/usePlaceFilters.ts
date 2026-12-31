@@ -51,7 +51,9 @@ export function getPlaceMinPrice(place: FilterablePlace): number | null {
 }
 
 export function getPlaceRating(place: FilterablePlace): number | null {
-  const rating = place.averageRating ?? place.rating ?? place.avgRating;
+  // The API explicitly returns null for a place with no reviews.
+  const rating =
+    place.averageRating === undefined ? (place.rating ?? place.avgRating) : place.averageRating;
   return typeof rating === 'number' && rating >= 1 && rating <= 5 ? rating : null;
 }
 

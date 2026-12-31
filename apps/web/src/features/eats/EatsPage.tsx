@@ -56,7 +56,11 @@ export default function EatsPage() {
           ))}
         </ul>
       ) : (
-        <EmptyStateCard view="eats" actionLabel="Clear Filters" onAction={controls.clearFilters} />
+        <EmptyStateCard
+          view="eats"
+          actionLabel="Clear search and filters"
+          onAction={controls.clearFilters}
+        />
       )}
       <PlaceDetailSheet ref={sheet} place={selected} filterTime={filterTime} />
     </section>

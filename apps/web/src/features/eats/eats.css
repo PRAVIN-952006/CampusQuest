@@ -237,7 +237,7 @@ html:has(.place-sheet[open]) {
 }
 
 .filter-bar .eats-search {
-  flex: 1 1 7rem;
+  flex: 1 1 5.5rem;
 }
 
 .filter-bar :is(button, input) {
@@ -284,7 +284,7 @@ html:has(.place-sheet[open]) {
 
 .filter-toggle {
   font-size: 0.6rem;
-  padding: 0.45rem 0.65rem;
+  padding-inline: 0.5rem;
   background: var(--card);
 }
 

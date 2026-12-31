@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import EatsPage from './EatsPage';
+
+vi.mock('../../lib/audio', () => ({ playSfx: vi.fn() }));
 
 afterEach(cleanup);
 
@@ -11,8 +13,7 @@ it('returns focus to search when the empty-state reset button disappears', async
   render(<EatsPage />);
   const search = screen.getByRole('searchbox');
   await user.type(search, 'zzzzz');
-  const emptyState = screen.getByRole('region', { name: 'No food spots found' });
-  within(emptyState).getByRole('button', { name: 'Clear Filters' }).focus();
+  screen.getByRole('button', { name: 'Clear search and filters' }).focus();
   await user.keyboard('{Enter}');
 
   expect(document.activeElement).toBe(search);

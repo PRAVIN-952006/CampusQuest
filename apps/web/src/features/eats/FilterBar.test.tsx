@@ -75,6 +75,7 @@ describe('FilterBar', () => {
     await user.type(minutes, '00');
     expect(window.location.search).toBe('?time=03%3A00');
     expect(button('Open at 3 AM').getAttribute('aria-pressed')).toBe('false');
+    expect(button('Custom Time · 03:00').getAttribute('aria-pressed')).toBe('true');
     expect(document.activeElement).toBe(minutes);
     await user.keyboard('{ArrowUp}');
     expect(window.location.search).toBe('?time=03%3A01');
@@ -95,10 +96,17 @@ describe('FilterBar', () => {
     const user = userEvent.setup();
     window.history.replaceState(null, '', '/eats?maxPrice=75&minRating=3.5');
     render(<EatsPage />);
-    for (const label of ['Up to ₹75', '3.5+']) {
+    expect(screen.getByText('Up to ₹75 · 3.5+ stars')).toBeTruthy();
+    for (const [label, group, reset] of [
+      ['Up to ₹75', 'Budget', 'All'],
+      ['3.5+', 'Rating', 'Any'],
+    ] as const) {
       const pill = button(label);
       expect(pill.getAttribute('aria-pressed')).toBe('true');
-      await user.click(pill);
+      pill.focus();
+      await user.keyboard('{Enter}');
+      const options = within(screen.getByRole('group', { name: group }));
+      expect(document.activeElement).toBe(options.getByRole('button', { name: reset }));
       expect(screen.queryByRole('button', { name: label })).toBeNull();
     }
     expect(window.location.search).toBe('');
@@ -155,7 +163,7 @@ describe('Eats and Map', () => {
       );
       expect(pins()).toEqual([]);
       const empty = screen.getByRole('region', { name: heading });
-      within(empty).getByRole('button', { name: 'Clear Filters' }).focus();
+      within(empty).getByRole('button', { name: 'Clear search and filters' }).focus();
       await user.keyboard(' ');
       expect(window.location.search).toBe('');
       expect(document.activeElement).toBe(search);
@@ -182,6 +190,22 @@ describe('Eats and Map', () => {
     act(() => vi.advanceTimersByTime(1000));
     expect(within(dialog).getByText('Closed now')).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe('0 places');
+  });
+
+  it('keeps both 3 AM results on a weekday and refreshes live pins at closing time', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-29T03:29:59+05:30'));
+    window.history.replaceState(null, '', '/map?time=03:00');
+    render(<MapPage />);
+    const canteen = button(/BH-1 Nescafe.*Food/);
+    const clinic = button(/Health Centre.*Essentials/);
+    expect(pins()).toEqual([canteen.title, clinic.title]);
+    fireEvent.click(button('Open Now'));
+    expect(pins()).toHaveLength(2);
+    act(() => vi.advanceTimersByTime(1000));
+    expect(pins()).toEqual([clinic.title]);
+    expect(button(/Health Centre/)).toBe(clinic);
+    expect(window.location.search).toBe('?time=now');
   });
 
   it('shows Sunday clinic hours on both the card and the actual Leaflet popup', () => {
