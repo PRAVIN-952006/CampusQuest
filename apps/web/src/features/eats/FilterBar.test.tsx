@@ -172,8 +172,9 @@ describe('Eats and Map', () => {
   it('updates a still-open detail sheet when the last match closes', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-29T03:29:59+05:30'));
-    window.history.replaceState(null, '', '/eats?time=now');
+    window.history.replaceState(null, '', '/eats?category=food&time=now');
     const { container } = render(<EatsPage />);
+    expect(screen.getByRole('status').textContent).toBe('1 place');
     const dialog = container.querySelector('dialog')!;
     dialog.showModal = () => dialog.setAttribute('open', '');
     fireEvent.click(button(/BH-1 Nescafe/));

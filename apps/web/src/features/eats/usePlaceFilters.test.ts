@@ -126,7 +126,7 @@ describe('IST hours', () => {
     const sunday = new Date('2026-12-27T13:00:00+05:30');
     const filters = { ...defaults, time: PRESET_3AM };
     expect(filterPlaces(mockPlaces, filters, sunday)).toEqual([canteen, clinic]);
-    expect(filterPlaces(mockPlaces, filters, tuesday)).toEqual([canteen]);
+    expect(filterPlaces(mockPlaces, filters, tuesday)).toEqual([canteen, clinic]);
     expect(filterPlaces([clinic], { ...defaults, time: '23:59' }, sunday)).toEqual([clinic]);
   });
 
@@ -219,9 +219,9 @@ describe('usePlaceFilters', () => {
     vi.setSystemTime(new Date('2026-12-29T03:29:59.999+05:30'));
     window.history.replaceState(null, '', '/eats?time=now');
     const { result } = renderHook(() => usePlaceFilters(mockPlaces));
-    expect(result.current.filteredPlaces).toEqual([canteen]);
+    expect(result.current.filteredPlaces).toEqual([canteen, clinic]);
     act(() => vi.advanceTimersByTime(1));
-    expect(result.current.filteredPlaces).toEqual([]);
+    expect(result.current.filteredPlaces).toEqual([clinic]);
     act(() => result.current.controls.clearFilters());
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -245,9 +245,15 @@ describe('usePlaceFilters', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-26T23:59:59+05:30'));
     window.history.replaceState(null, '', '/eats?time=03:00');
-    const { result, unmount } = renderHook(() => usePlaceFilters([clinic]));
-    expect(result.current.filteredPlaces).toEqual([]);
+    const sundayOnly = {
+      hours: [{ dayOfWeek: 0, openTime: '00:00', closeTime: '23:59' }],
+    };
+    const places = [sundayOnly, clinic];
+    const { result, unmount } = renderHook(() => usePlaceFilters(places));
+    expect(result.current.filteredPlaces).toEqual([clinic]);
     act(() => vi.advanceTimersByTime(1000));
+    expect(result.current.filteredPlaces).toEqual([sundayOnly, clinic]);
+    act(() => vi.advanceTimersByTime(86_400_000));
     expect(result.current.filteredPlaces).toEqual([clinic]);
     unmount();
     expect(vi.getTimerCount()).toBe(0);
