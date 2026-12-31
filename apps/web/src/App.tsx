@@ -30,8 +30,16 @@ const VALID_TABS: ReadonlySet<string> = new Set<TabId>([
   'admin',
 ]);
 
+function getFirstSegment(pathname: string): string {
+  return pathname.replace(/^\/+|\/+$/g, '').split('/')[0] ?? '';
+}
+
+function isAdminPath(pathname: string): boolean {
+  return getFirstSegment(pathname) === 'admin';
+}
+
 function resolveTab(pathname: string, role: UserRole): TabId {
-  const segment = pathname.replace(/^\/+|\/+$/g, '').split('/')[0] ?? '';
+  const segment = getFirstSegment(pathname);
   if (!VALID_TABS.has(segment)) {
     return 'explore';
   }
@@ -118,7 +126,7 @@ export default function App({ initialPath, initialRole = 'student' }: AppProps) 
     if (typeof window === 'undefined') {
       return;
     }
-    if (!loading && role !== 'moderator' && pathname.startsWith('/admin')) {
+    if (!loading && role !== 'moderator' && isAdminPath(pathname)) {
       window.history.replaceState(null, '', '/explore');
       setPathname('/explore');
     }
@@ -144,10 +152,7 @@ export default function App({ initialPath, initialRole = 'student' }: AppProps) 
       const profile = await devLogin(nextRole);
       setUser(profile);
 
-      if (
-        profile.role !== 'moderator' &&
-        pathname.startsWith('/admin')
-      ) {
+      if (profile.role !== 'moderator' && isAdminPath(pathname)) {
         navigate('/explore');
       }
     } catch {
