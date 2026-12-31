@@ -320,6 +320,38 @@ describe('TagSelector', () => {
     await user.keyboard(' ');
     expect(first.getAttribute('aria-pressed')).toBe('true');
   });
+
+  it('ignores duplicate or unknown value entries when enforcing maxSelected', async () => {
+    const user = userEvent.setup();
+    const emitted: string[][] = [];
+
+    function Wrapper({ initial }: { initial: string[] }) {
+      const [selected, setSelected] = useState<string[]>(initial);
+      return (
+        <TagSelector
+          label="Filtered Tags"
+          options={['Budget', 'Wi-Fi', 'Food']}
+          value={selected}
+          onChange={(next) => {
+            emitted.push(next);
+            setSelected(next);
+          }}
+          maxSelected={2}
+        />
+      );
+    }
+
+    render(<Wrapper initial={['ArchivedTag', 'Budget', 'Budget']} />);
+    expect(screen.getByText('1/2 selected')).toBeTruthy();
+
+    const wifi = screen.getByRole('button', { name: /Wi-Fi/ });
+    expect(wifi.hasAttribute('aria-disabled')).toBe(false);
+
+    await user.click(wifi);
+    expect(wifi.getAttribute('aria-pressed')).toBe('true');
+    expect(emitted[emitted.length - 1]).toEqual(['Budget', 'Wi-Fi']);
+    expect(screen.getByText('2/2 selected')).toBeTruthy();
+  });
 });
 
 describe('TimePicker', () => {
@@ -508,6 +540,7 @@ describe('TimePicker', () => {
     expect(hours.getAttribute('aria-describedby')).toContain(helperEl.id);
   });
 
+
   it('clears the controlled and hidden form value when both segments are erased via keyboard', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
@@ -542,5 +575,48 @@ describe('TimePicker', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenLastCalledWith('');
     expect(hidden.value).toBe('');
+
+  it('closes quick time popover on Escape from inside the panel and on outside click', async () => {
+    const user = userEvent.setup();
+    render(
+      <div>
+        <TimePicker label="Closing Time" value="22:00" onChange={vi.fn()} />
+        <button type="button">Outside target</button>
+      </div>,
+    );
+
+    const toggleBtn = screen.getByRole('button', {
+      name: 'Toggle quick time controls for Closing Time',
+    });
+
+    await user.click(toggleBtn);
+    const incHours = screen.getByRole('button', { name: 'Increase Closing Time hours' });
+    incHours.focus();
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('region', { name: 'Closing Time quick selector' })).toBeNull();
+    expect(document.activeElement).toBe(toggleBtn);
+
+    await user.click(toggleBtn);
+    expect(screen.getByRole('region', { name: 'Closing Time quick selector' })).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Outside target' }));
+    expect(screen.queryByRole('region', { name: 'Closing Time quick selector' })).toBeNull();
+  });
+
+  it('closes an open quick time popover when disabled becomes true', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<TimePicker label="Closing Time" value="22:00" onChange={vi.fn()} />);
+
+    const toggleBtn = screen.getByRole('button', {
+      name: 'Toggle quick time controls for Closing Time',
+    });
+    await user.click(toggleBtn);
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+
+    rerender(<TimePicker label="Closing Time" value="22:00" onChange={vi.fn()} disabled />);
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('region', { name: 'Closing Time quick selector' })).toBeNull();
+
   });
 });

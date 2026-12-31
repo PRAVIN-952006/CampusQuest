@@ -289,4 +289,31 @@ describe('Authentication security', () => {
 
     expect(response.statusCode).toBe(400);
   });
+
+  it('uses corsOrigin configured on buildApp for POST origin validation', async () => {
+    const customApp = await buildApp({
+      logger: false,
+      corsOrigin: 'https://campus.example.com, https://staging.example.com',
+    });
+
+    try {
+      const allowed = await customApp.inject({
+        method: 'POST',
+        url: '/api/auth/logout',
+        headers: { origin: 'https://campus.example.com' },
+      });
+
+      expect(allowed.statusCode).toBe(200);
+
+      const blocked = await customApp.inject({
+        method: 'POST',
+        url: '/api/auth/logout',
+        headers: { origin: 'http://localhost:5173' },
+      });
+
+      expect(blocked.statusCode).toBe(403);
+    } finally {
+      await customApp.close();
+    }
+  });
 });

@@ -10,7 +10,7 @@ afterEach(cleanup);
 describe('PlaceBadges', () => {
   it('renders category badge and Open / Closed / Hours unlisted status labels', () => {
     const cafe = mockPlaces.find((p) => p.slug === 'bh1-nescafe-night-canteen')!;
-    const centre = mockPlaces.find((p) => p.slug === 'iiita-health-centre')!;
+    const unlisted: Place = { ...cafe, hours: [] };
     const closedMonday: Place = {
       ...cafe,
       hours: [{ dayOfWeek: 1, openTime: '09:00', closeTime: '17:00', isClosed: true }],
@@ -23,7 +23,7 @@ describe('PlaceBadges', () => {
     rerender(<PlaceBadges place={closedMonday} />);
     expect(screen.getByText('Closed')).toBeTruthy();
 
-    rerender(<PlaceBadges place={centre} />);
+    rerender(<PlaceBadges place={unlisted} />);
     expect(screen.getByText('Hours unlisted')).toBeTruthy();
   });
 });

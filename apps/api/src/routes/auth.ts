@@ -18,16 +18,24 @@ export function isDevAuthEnabled(): boolean {
   );
 }
 
-export async function authRoutes(app: FastifyInstance): Promise<void> {
+export interface AuthRoutesOptions {
+  allowedOrigins?: readonly string[];
+}
+
+export async function authRoutes(
+  app: FastifyInstance,
+  options: AuthRoutesOptions = {},
+): Promise<void> {
   app.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
 
     if (request.method === 'POST' && request.headers.origin) {
-      const allowedOrigins = (
-        process.env.CORS_ORIGIN ?? 'http://localhost:5173'
-      )
-        .split(',')
-        .map((origin) => origin.trim());
+      const allowedOrigins =
+        options.allowedOrigins ??
+        (process.env.CORS_ORIGIN ?? 'http://localhost:5173')
+          .split(',')
+          .map((origin) => origin.trim())
+          .filter(Boolean);
 
       if (!allowedOrigins.includes(request.headers.origin)) {
         return reply.code(403).send({ error: 'Origin not allowed' });

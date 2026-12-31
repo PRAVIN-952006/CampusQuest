@@ -67,6 +67,9 @@ export function TimePicker({
   const [minuteDraft, setMinuteDraft] = useState(parsed.minutes);
   const [panelOpen, setPanelOpen] = useState(false);
 
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const hourRef = useRef<HTMLInputElement>(null);
   const minuteRef = useRef<HTMLInputElement>(null);
   const hourDraftRef = useRef(parsed.hours);
@@ -79,6 +82,27 @@ export function TimePicker({
     setHourDraft(next.hours);
     setMinuteDraft(next.minutes);
   }, [value]);
+
+  useEffect(() => {
+    if (disabled && panelOpen) {
+      setPanelOpen(false);
+    }
+  }, [disabled, panelOpen]);
+
+  useEffect(() => {
+    if (!panelOpen) return;
+
+    function handlePointerDown(event: PointerEvent) {
+      if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) {
+        setPanelOpen(false);
+      }
+    }
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+    };
+  }, [panelOpen]);
 
   function setHour(next: string) {
     hourDraftRef.current = next;
@@ -239,9 +263,6 @@ export function TimePicker({
       setHour('23');
       setMinute(nextMinute);
       commitIfComplete('23', nextMinute);
-    } else if (event.key === 'Escape' && panelOpen) {
-      event.preventDefault();
-      setPanelOpen(false);
     }
   }
 
@@ -274,9 +295,6 @@ export function TimePicker({
       setHour(nextHour);
       setMinute('59');
       commitIfComplete(nextHour, '59');
-    } else if (event.key === 'Escape' && panelOpen) {
-      event.preventDefault();
-      setPanelOpen(false);
     }
   }
 
@@ -309,7 +327,20 @@ export function TimePicker({
         {label}
       </label>
 
-      <div className="cq-time-wrap">
+      <div
+        ref={wrapRef}
+        className="cq-time-wrap"
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape' || !panelOpen) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const focusWasInPopover = Boolean(popoverRef.current?.contains(document.activeElement));
+          setPanelOpen(false);
+          if (focusWasInPopover) {
+            toggleRef.current?.focus();
+          }
+        }}
+      >
         <div
           role="group"
           aria-labelledby={labelId}
@@ -387,9 +418,10 @@ export function TimePicker({
           </button>
 
           <button
+            ref={toggleRef}
             type="button"
             disabled={disabled}
-            aria-expanded={panelOpen}
+            aria-expanded={panelOpen && !disabled}
             aria-label={`Toggle quick time controls for ${label}`}
             className="cq-time-action font-pixel"
             onClick={() => setPanelOpen((prev) => !prev)}
@@ -400,7 +432,7 @@ export function TimePicker({
         </div>
 
         {panelOpen && !disabled && (
-          <div className="cq-time-popover" role="region" aria-label={`${label} quick selector`}>
+          <div ref={popoverRef} className="cq-time-popover" role="region" aria-label={`${label} quick selector`}>
             <div className="cq-time-steppers">
               <div className="cq-time-stepper-col">
                 <button

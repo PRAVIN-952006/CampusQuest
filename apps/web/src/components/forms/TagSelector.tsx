@@ -56,8 +56,19 @@ export function TagSelector({
 
   const chipRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const normalizedOptions = options.map(normalizeOption);
-  const selectedSet = new Set(value);
-  const limitReached = multiple && maxSelected !== undefined && value.length >= maxSelected;
+  chipRefs.current.length = normalizedOptions.length;
+
+  const validOptionValues = new Set(normalizedOptions.map((option) => option.value));
+  const selectedValues: string[] = [];
+  const selectedSet = new Set<string>();
+  for (const item of value) {
+    if (validOptionValues.has(item) && !selectedSet.has(item)) {
+      selectedSet.add(item);
+      selectedValues.push(item);
+    }
+  }
+  const limitReached =
+    multiple && maxSelected !== undefined && selectedValues.length >= maxSelected;
 
   function toggleOption(option: TagOption) {
     if (disabled || option.disabled) return;
@@ -72,7 +83,7 @@ export function TagSelector({
     }
 
     if (isSelected) {
-      const next = value.filter((item) => item !== option.value);
+      const next = selectedValues.filter((item) => item !== option.value);
       triggerClickSfx();
       onChange(next);
       return;
@@ -83,7 +94,7 @@ export function TagSelector({
     }
 
     triggerClickSfx();
-    onChange([...value, option.value]);
+    onChange([...selectedValues, option.value]);
   }
 
   function focusEnabledChip(startIndex: number, step: 1 | -1) {
@@ -140,7 +151,7 @@ export function TagSelector({
         </span>
         {multiple && maxSelected !== undefined && (
           <span className="cq-form-meta" aria-live="polite">
-            {value.length}/{maxSelected} selected
+            {selectedValues.length}/{maxSelected} selected
           </span>
         )}
       </div>

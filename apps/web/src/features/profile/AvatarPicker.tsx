@@ -69,6 +69,7 @@ export default function AvatarPicker({ selectedId, onSelect }: AvatarPickerProps
               type="button"
               role="radio"
               aria-checked={isSelected}
+              tabIndex={isSelected ? 0 : -1}
               onClick={() => handleSelect(avatar.id)}
               onKeyDown={(event) => handleKeyDown(event, index)}
               className={[

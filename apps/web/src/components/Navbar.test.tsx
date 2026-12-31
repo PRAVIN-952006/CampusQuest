@@ -155,4 +155,27 @@ describe('Navbar', () => {
     expect(screen.queryByRole('button', { name: 'Logout' })).toBeNull();
     expect(screen.queryByRole('group', { name: 'Development authentication' })).toBeNull();
   });
+
+  it('keeps brand non-shrinking and wraps narrow mobile header controls without breaking Logout text', () => {
+    render(
+      <Navbar
+        {...baseProps}
+        devAuth
+        signedIn
+        onLogout={vi.fn()}
+        onRoleChange={vi.fn()}
+      />,
+    );
+
+    const headerInner = screen.getByRole('banner').firstElementChild;
+    const brandLink = screen.getByRole('link', { name: 'CampusQuest: Jhalwa Edition' });
+    const logoutBtn = screen.getByRole('button', { name: 'Logout' });
+    const controlsContainer = logoutBtn.parentElement;
+
+    expect(headerInner?.className).toContain('flex-wrap');
+    expect(brandLink.className).toContain('shrink-0');
+    expect(controlsContainer?.className).toContain('flex-wrap');
+    expect(controlsContainer?.className).toContain('w-full');
+    expect(logoutBtn.className).toContain('whitespace-nowrap');
+  });
 });
