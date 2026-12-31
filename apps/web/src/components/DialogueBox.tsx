@@ -131,8 +131,13 @@ export default function DialogueBox({
       if (!latest.current.finished || options.length === 0) return;
       event.preventDefault();
       const index = options.indexOf(document.activeElement as HTMLElement);
-      const step = action === 'next-option' ? 1 : -1;
-      options[(index + step + options.length) % options.length]?.focus();
+      const nextIndex =
+        index === -1
+          ? action === 'next-option'
+            ? 0
+            : options.length - 1
+          : (index + (action === 'next-option' ? 1 : -1) + options.length) % options.length;
+      options[nextIndex]?.focus();
     };
 
     document.addEventListener('keydown', onKeyDown);
