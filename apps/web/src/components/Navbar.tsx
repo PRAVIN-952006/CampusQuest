@@ -73,12 +73,12 @@ export default function Navbar({
 
   return (
     <header className="sticky top-0 z-30 border-b-4 border-pixel bg-card">
-      <div className="shell flex items-center justify-between gap-2 py-3 lg:py-4">
+      <div className="shell flex flex-wrap items-center justify-between gap-2 py-3 sm:flex-nowrap lg:py-4">
         <a
           href="/explore"
           onClick={(e) => follow(e, '/explore')}
           aria-label={appName}
-          className="flex min-w-0 items-center gap-2 sm:gap-3"
+          className="flex min-w-0 shrink-0 items-center gap-2 sm:gap-3"
         >
           <img className="sprite hidden w-8 min-[350px]:block sm:w-12" src={compass} alt="" />
           <h1 className="text-[10px] sm:text-base">
@@ -103,24 +103,31 @@ export default function Navbar({
           ))}
         </nav>
 
-        <div className="flex items-center gap-2 sm:gap-4">
+        <div
+          className={[
+            'ml-auto flex flex-wrap items-center justify-end gap-1.5 sm:ml-0 sm:w-auto sm:flex-nowrap sm:gap-4',
+            (devAuth || signedIn) && 'w-full',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        >
           {devAuth && (
-              <DevAuthSwitcher
-                role={signedIn ? role : null}
-                busy={busy}
-                onRoleChange={onRoleChange}
-              />
-            )}
+            <DevAuthSwitcher
+              role={signedIn ? role : null}
+              busy={busy}
+              onRoleChange={onRoleChange}
+            />
+          )}
 
-            {signedIn && (
-              <RetroButton
-                disabled={busy}
-                onClick={onLogout}
-                className="text-xs"
-              >
-                Logout
-              </RetroButton>
-            )}
+          {signedIn && (
+            <RetroButton
+              disabled={busy}
+              onClick={onLogout}
+              className="px-2 text-xs whitespace-nowrap sm:px-4"
+            >
+              Logout
+            </RetroButton>
+          )}
           <MuteToggle />
           <RetroButton
             data-theme-toggle

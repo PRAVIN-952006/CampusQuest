@@ -51,6 +51,7 @@
   .role-switch button {
     min-height: 40px;
     padding: 0.55rem 0.7rem;
+    white-space: nowrap;
     cursor: pointer;
   }
   .role-switch [aria-pressed='true'] {
