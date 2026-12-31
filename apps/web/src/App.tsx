@@ -68,8 +68,8 @@ export default function App({ initialPath, initialRole = 'student' }: AppProps) 
 
     async function restoreSession() {
       try {
-        const [config, profile, availableProviders] =
-          await Promise.all([
+        const [configResult, profileResult, providersResult] =
+          await Promise.allSettled([
             getAuthConfig(),
             getCurrentUser(),
             getAuthProviders(),
@@ -77,12 +77,18 @@ export default function App({ initialPath, initialRole = 'student' }: AppProps) 
 
         if (!active) return;
 
-        setDevAuth(import.meta.env.DEV && config.devAuth);
-        setUser(profile);
-        setProviders(availableProviders);
-      } catch {
-        if (active) {
+        if (configResult.status === 'fulfilled') {
+          setDevAuth(import.meta.env.DEV && configResult.value.devAuth);
+        }
+
+        if (profileResult.status === 'fulfilled') {
+          setUser(profileResult.value);
+        } else {
           setAuthError('Unable to connect to authentication service.');
+        }
+
+        if (providersResult.status === 'fulfilled') {
+          setProviders(providersResult.value);
         }
       } finally {
         if (active) setLoading(false);
