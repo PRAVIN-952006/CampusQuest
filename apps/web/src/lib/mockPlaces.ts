@@ -136,7 +136,15 @@ export const mockPlaces: Place[] = [
     address: 'Health Centre Building, IIIT Allahabad',
     avgCostForTwo: 0,
     isLateNight: true,
-    hours: [{ dayOfWeek: 0, openTime: '00:00', closeTime: '23:59', crossesMidnight: false }],
+    hours: [
+      { dayOfWeek: 0, openTime: '00:00', closeTime: '23:59', crossesMidnight: false },
+      { dayOfWeek: 1, openTime: '00:00', closeTime: '23:59', crossesMidnight: false },
+      { dayOfWeek: 2, openTime: '00:00', closeTime: '23:59', crossesMidnight: false },
+      { dayOfWeek: 3, openTime: '00:00', closeTime: '23:59', crossesMidnight: false },
+      { dayOfWeek: 4, openTime: '00:00', closeTime: '23:59', crossesMidnight: false },
+      { dayOfWeek: 5, openTime: '00:00', closeTime: '23:59', crossesMidnight: false },
+      { dayOfWeek: 6, openTime: '00:00', closeTime: '23:59', crossesMidnight: false },
+    ],
     items: [],
   },
   {
