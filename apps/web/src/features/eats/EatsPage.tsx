@@ -15,6 +15,7 @@ export default function EatsPage() {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All');
   const [selected, setSelected] = useState<Place | null>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const sheet = useRef<HTMLDialogElement>(null);
 
   const search = query.trim().toLowerCase();
@@ -65,6 +66,7 @@ export default function EatsPage() {
             <path d="m11 11 6 6" />
           </svg>
           <input
+            ref={searchInput}
             type="search"
             aria-label="Search places, menu items or areas"
             placeholder="Search"
@@ -122,6 +124,7 @@ export default function EatsPage() {
             onClick={() => {
               setQuery('');
               setCategory('All');
+              searchInput.current?.focus();
             }}
           >
             Clear search and filters
