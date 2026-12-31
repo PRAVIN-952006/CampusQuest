@@ -575,7 +575,7 @@ describe('TimePicker', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenLastCalledWith('');
     expect(hidden.value).toBe('');
-
+    });
   it('closes quick time popover on Escape from inside the panel and on outside click', async () => {
     const user = userEvent.setup();
     render(
