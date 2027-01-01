@@ -8,7 +8,7 @@ import { mockPlaces, sampleTimeLabel, type Place } from '../../lib/mockPlaces';
 import FilterBar from './FilterBar';
 import PlaceCard from './PlaceCard';
 import PlaceDetailSheet from './PlaceDetailSheet';
-import { usePlaceFilters } from './usePlaceFilters';
+import { FilterTimeContext, usePlaceFilters } from './usePlaceFilters';
 import './eats.css';
 
 export default function EatsPage() {
@@ -47,22 +47,26 @@ export default function EatsPage() {
           {filterTime ? `Open ${filterTime.label}` : sampleTimeLabel}
         </p>
       </div>
-      {filteredPlaces.length ? (
-        <ul className="grid gap-4 md:grid-cols-2 lg:gap-5">
-          {filteredPlaces.map((place) => (
-            <li key={place.slug}>
-              <PlaceCard place={place} filterTime={filterTime} onSelect={() => showPlace(place)} />
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <EmptyStateCard
-          view="eats"
-          actionLabel="Clear search and filters"
-          onAction={controls.clearFilters}
-        />
-      )}
-      <PlaceDetailSheet ref={sheet} place={selected} filterTime={filterTime} />
+      <FilterTimeContext value={filterTime}>
+        {filteredPlaces.length ? (
+          <ul className="grid gap-4 md:grid-cols-2 lg:gap-5">
+            {filteredPlaces.map((place) => (
+              <li key={place.slug}>
+                <PlaceCard place={place} onSelect={() => showPlace(place)} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyStateCard
+            view="eats"
+            title="No matching places"
+            description="Try a different time, raise your budget or remove a filter."
+            actionLabel="Clear search and filters"
+            onAction={controls.clearFilters}
+          />
+        )}
+        <PlaceDetailSheet ref={sheet} place={selected} />
+      </FilterTimeContext>
     </section>
   );
 }

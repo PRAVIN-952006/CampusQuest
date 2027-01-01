@@ -1,6 +1,7 @@
 import { PLACE_CATEGORIES } from '@campusquest/shared';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 import { TimePicker } from '../../components/forms';
+import PixelIcon from '../../components/PixelIcon';
 import { playSfx } from '../../lib/audio';
 import {
   countActiveFilters,
@@ -31,7 +32,7 @@ const limits = {
   maxPrice: {
     label: 'Budget',
     reset: 'All',
-    options: [50, 150],
+    options: [0, 25, 50, 150],
     format: (value: number) => (value === 0 ? 'Free' : `Up to ₹${value}`),
   },
   minRating: {
@@ -54,7 +55,8 @@ function LimitGroup({
   const resetRef = useRef<HTMLButtonElement>(null);
   const { label, reset, options, format } = limits[name];
   const fromLink = value !== null && !options.includes(value);
-  const choices = fromLink ? [null, ...options, value] : [null, ...options];
+  const choices = [null, ...options];
+  if (fromLink) choices.push(value);
 
   return (
     <FilterGroup label={label}>
@@ -63,7 +65,7 @@ function LimitGroup({
           key={option ?? reset}
           ref={option === null ? resetRef : undefined}
           type="button"
-          className="filter-pill"
+          className="cq-chip"
           aria-pressed={option === value}
           onClick={() => {
             // A non-preset choice disappears when deselected.
@@ -92,20 +94,25 @@ export default function FilterBar({
   searchRef,
   editingTime,
   setEditingTime,
+  mobileOpen,
+  setMobileOpen,
   className = '',
 }: FilterBarProps) {
   const panelId = useId();
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
   const { q, category, maxPrice, minRating, time } = filters;
   const active = countActiveFilters(filters);
+  const toggleLabel = mobileOpen ? 'Hide filters' : 'Filters';
+  const preset = hours.find(([value]) => value === time);
+  const custom = editingTime || !preset;
   const summary = [
     category !== 'all' && category,
     maxPrice !== null && limits.maxPrice.format(maxPrice),
     minRating !== null && `${limits.minRating.format(minRating)} stars`,
+    time !== 'any' && (preset?.[1] ?? `${time} IST`),
   ]
     .filter(Boolean)
     .join(' · ');
-  const custom = editingTime || !hours.some(([value]) => value === time);
 
   function select<K extends keyof PlaceFilters>(key: K, value: PlaceFilters[K]) {
     playSfx('click');
@@ -114,11 +121,12 @@ export default function FilterBar({
 
   function timePreset(value: string) {
     setEditingTime(false);
-    select('time', value);
+    select('time', !custom && value === time ? 'any' : value);
   }
 
   return (
-    <section
+    <div
+      role="search"
       aria-label="Filter places"
       className={`filter-bar border-2 border-pixel bg-card p-3 sm:p-4 ${className}`}
     >
@@ -143,12 +151,14 @@ export default function FilterBar({
             aria-label="Search places by name, tags, or description"
             placeholder="Search"
             value={q}
-            onChange={(event) => update('q', event.target.value)}
+            onChange={(event) => update('q', event.target.value.replaceAll('\uFFFD', ''))}
             className="min-w-0 flex-1 bg-transparent py-2 text-ink placeholder:text-muted focus-visible:outline-none"
           />
         </label>
         <button
           type="button"
+          ref={toggle}
+          aria-label={active ? `${toggleLabel}, ${active} active` : toggleLabel}
           aria-expanded={mobileOpen}
           aria-controls={panelId}
           aria-describedby={!mobileOpen && summary ? `${panelId}-summary` : undefined}
@@ -156,13 +166,13 @@ export default function FilterBar({
             playSfx('click');
             setMobileOpen(!mobileOpen);
           }}
-          className="filter-pill filter-toggle font-pixel"
+          className="cq-chip filter-toggle"
         >
-          Filters
+          <span className="font-pixel">{mobileOpen ? 'Hide' : 'Filters'}</span>
           {active > 0 && (
             <span
-              className="filter-badge inline-grid h-5 min-w-5 place-items-center px-1"
-              aria-label={`${active} active`}
+              className="filter-badge font-pixel inline-grid h-5 min-w-5 place-items-center px-1"
+              aria-hidden="true"
             >
               {active}
             </span>
@@ -173,9 +183,11 @@ export default function FilterBar({
             type="button"
             aria-label="Clear Filters"
             onClick={clearFilters}
-            className="filter-pill filter-clear font-pixel"
+            className="cq-chip filter-clear"
           >
-            Clear<span className="hidden sm:inline">Filters</span>
+            <span className="font-pixel">
+              Clear<span className="hidden sm:inline"> Filters</span>
+            </span>
           </button>
         )}
       </div>
@@ -189,22 +201,28 @@ export default function FilterBar({
       )}
       <div
         id={panelId}
-        className={`filter-panel mt-3 gap-3 border-t-2 border-dashed pt-3 ${mobileOpen ? 'grid' : 'hidden sm:grid'}`}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && mobileOpen) {
+            setMobileOpen(false);
+            toggle.current?.focus();
+          }
+        }}
+        className={`filter-panel mt-3 grid-cols-1 gap-3 border-t-2 border-dashed pt-3 ${mobileOpen ? 'grid' : 'hidden sm:grid'}`}
       >
-        <FilterGroup label="Category">
-          {categories.map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={category === value}
-              onClick={() => select('category', value)}
-              className="filter-pill capitalize"
-            >
-              {value === 'all' ? 'All' : value}
-            </button>
-          ))}
-        </FilterGroup>
-        <div className="flex min-w-0 flex-wrap gap-x-5 gap-y-2.5">
+        <div className="flex min-w-0 flex-wrap gap-x-6 gap-y-2.5">
+          <FilterGroup label="Category">
+            {categories.map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={category === value}
+                onClick={() => select('category', category === value ? 'all' : value)}
+                className="cq-chip capitalize"
+              >
+                {value === 'all' ? 'All' : value}
+              </button>
+            ))}
+          </FilterGroup>
           <LimitGroup
             name="maxPrice"
             value={maxPrice}
@@ -222,8 +240,9 @@ export default function FilterBar({
                 type="button"
                 aria-pressed={!custom && time === value}
                 onClick={() => timePreset(value)}
-                className="filter-pill"
+                className="cq-chip"
               >
+                {value === PRESET_3AM && <PixelIcon name="moon" />}
                 {label}
               </button>
             ))}
@@ -233,9 +252,9 @@ export default function FilterBar({
               aria-expanded={custom}
               onClick={() => {
                 setEditingTime(!custom);
-                select('time', 'any');
+                select('time', !custom && time === PRESET_3AM ? time : 'any');
               }}
-              className="filter-pill"
+              className="cq-chip"
             >
               Custom Time{custom && time !== 'any' && ` · ${time}`}
             </button>
@@ -254,6 +273,6 @@ export default function FilterBar({
           />
         )}
       </div>
-    </section>
+    </div>
   );
 }

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import hall from '../../../../../assets/sprites/admin-clocktower.png';
 import bench from '../../../../../assets/sprites/campus-bench.png';
 import chai from '../../../../../assets/sprites/kulhad-chai.png';
@@ -6,8 +6,13 @@ import book from '../../../../../assets/sprites/library-book.png';
 import maggi from '../../../../../assets/sprites/maggi-bowl.png';
 import sign from '../../../../../assets/sprites/campus-signpost.png';
 import PixelIcon from '../../components/PixelIcon';
-import { formatPriceRange, getPlaceStatus, type Place } from '../../lib/mockPlaces';
-import { getPlaceRating, statusAt, type FilterTime } from './usePlaceFilters';
+import {
+  formatPriceRange,
+  getPlaceStatus,
+  sampleTimeLabel,
+  type Place,
+} from '../../lib/mockPlaces';
+import { FilterTimeContext, getPlaceRating, statusAt } from './usePlaceFilters';
 
 const artwork: Record<string, ReactNode> = {
   'bh1-nescafe-night-canteen': <img src={maggi} alt="" />,
@@ -41,12 +46,21 @@ const statusColors = {
   'Hours unlisted': 'text-muted',
 };
 
-interface PlaceSummaryProps {
-  place: Place;
-  filterTime?: FilterTime;
+export function PlaceTimeLabel() {
+  const time = useContext(FilterTimeContext);
+  if (!time) return sampleTimeLabel;
+  return (
+    time.at.toLocaleString('en-US', {
+      timeZone: 'Asia/Kolkata',
+      weekday: 'short',
+      hour: 'numeric',
+      minute: '2-digit',
+    }) + ' IST'
+  );
 }
 
-export function PlaceBadges({ place, filterTime }: PlaceSummaryProps) {
+export function PlaceBadges({ place }: { place: Place }) {
+  const filterTime = useContext(FilterTimeContext);
   const rating = getPlaceRating(place);
   const status = filterTime ? statusAt(place, filterTime) : getPlaceStatus(place);
   return (
@@ -58,21 +72,17 @@ export function PlaceBadges({ place, filterTime }: PlaceSummaryProps) {
         {filterTime && ` ${filterTime.label}`}
       </span>
       {rating !== null && (
-        <span>
+        <span title="Sample rating">
           <span aria-hidden="true">★ </span>
           {rating}
-          <span className="sr-only"> out of 5</span>
+          <span className="sr-only"> out of 5 (sample)</span>
         </span>
       )}
     </span>
   );
 }
 
-export default function PlaceCard({
-  place,
-  filterTime,
-  onSelect,
-}: PlaceSummaryProps & { onSelect: () => void }) {
+export default function PlaceCard({ place, onSelect }: { place: Place; onSelect: () => void }) {
   return (
     <button
       type="button"
@@ -85,7 +95,7 @@ export default function PlaceCard({
         {artwork[place.slug] ?? <img src={sign} alt="" />}
       </span>
       <span className="min-w-0 flex-1">
-        <PlaceBadges place={place} filterTime={filterTime} />
+        <PlaceBadges place={place} />
         <span className="my-1.5 block text-base leading-tight font-bold text-pretty lg:text-xl">
           {place.name}
         </span>

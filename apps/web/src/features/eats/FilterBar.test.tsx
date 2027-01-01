@@ -46,7 +46,11 @@ describe('FilterBar', () => {
   it('opens the compact panel by keyboard, plays a click per toggle and shows the active count', async () => {
     const user = userEvent.setup();
     render(<EatsPage />);
-    const toggle = button('Filters');
+    const toggle = within(screen.getByRole('search', { name: 'Filter places' })).getByRole(
+      'button',
+      { name: 'Filters' },
+    );
+    expect(document.getElementById(toggle.getAttribute('aria-controls')!)).toBeTruthy();
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('button', { name: 'Clear Filters' })).toBeNull();
     toggle.focus();
@@ -59,6 +63,7 @@ describe('FilterBar', () => {
     expect(screen.getByRole('status').textContent).toBe('1 place');
     expect(vi.mocked(playSfx).mock.calls).toEqual([['click'], ['click'], ['click'], ['click']]);
     await user.click(button('Clear Filters'));
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(screen.getByRole('searchbox'));
     expect(window.location.search).toBe('');
   });
@@ -92,6 +97,33 @@ describe('FilterBar', () => {
     expect(window.location.search).toBe('?category=study');
   });
 
+  it('edits the 3 AM preset by keyboard, closes nested controls and clears both segments', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', '/eats?time=03:00');
+    render(<EatsPage />);
+    const toggle = button('Filters, 1 active');
+    await user.click(toggle);
+    await user.click(button('Custom Time'));
+    const hours = screen.getByRole('spinbutton', { name: /hours$/ });
+    const minutes = screen.getByRole('spinbutton', { name: /minutes$/ });
+    expect(hours.getAttribute('aria-valuenow')).toBe('3');
+    expect(minutes.getAttribute('aria-valuenow')).toBe('0');
+    const quick = button(/Toggle quick time controls/);
+    await user.click(quick);
+    button('21:30').focus();
+    await user.keyboard('{Enter}');
+    expect(window.location.search).toBe('?time=21%3A30');
+    expect(document.activeElement).toBe(quick);
+    await user.keyboard('{Enter}{Escape}');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    await user.clear(hours);
+    await user.clear(minutes);
+    expect(window.location.search).toBe('');
+    await user.keyboard('{Escape}');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(toggle);
+  });
+
   it('displays and removes URL-only price and fractional rating choices', async () => {
     const user = userEvent.setup();
     window.history.replaceState(null, '', '/eats?maxPrice=75&minRating=3.5');
@@ -118,7 +150,9 @@ describe('Eats and Map', () => {
     const user = userEvent.setup();
     window.history.replaceState(null, '', '/eats/?ref=landing#results');
     const view = render(<App />);
-    await user.type(screen.getByRole('searchbox'), 'HOSTEL');
+    await user.click(screen.getByRole('searchbox'));
+    await user.paste('HOSTEL\uFFFD');
+    expect(window.location.search).toBe('?ref=landing&q=HOSTEL');
     await user.click(button('food'));
     await user.click(button('Up to ₹50'));
     await user.click(button('4+'));
@@ -146,8 +180,29 @@ describe('Eats and Map', () => {
     expect(window.location.search).toBe('');
   });
 
+  it('keeps budget, rating and clear in sync from Map back to Eats', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', '/map?category=food');
+    render(<App />);
+    await user.click(button('Up to ₹25'));
+    expect(pins()).toEqual([mockPlaces[1]!.name]);
+    await user.click(button('Free'));
+    expect(pins()).toEqual([]);
+    await user.click(button('food'));
+    expect(pins()).toHaveLength(4);
+    await user.click(button('4+'));
+    expect(pins()).toEqual([mockPlaces[4]!.name]);
+    expect(screen.getByRole('link', { name: 'Eats' }).getAttribute('href')).toBe(
+      '/eats?maxPrice=0&minRating=4',
+    );
+    await user.click(button('Clear Filters'));
+    await user.click(screen.getByRole('link', { name: 'Eats' }));
+    expect(window.location.search).toBe('');
+    expect(screen.getByRole('status').textContent).toBe('7 places');
+  });
+
   it.each([
-    ['/eats', EatsPage, 'No food spots found', 'places'],
+    ['/eats', EatsPage, 'No matching places', 'places'],
     ['/map', MapPage, 'No pins here', 'pins'],
   ] as const)(
     'clears the empty state and restores keyboard focus on %s',
@@ -189,6 +244,7 @@ describe('Eats and Map', () => {
     expect(within(dialog).getByText('Open now')).toBeTruthy();
     act(() => vi.advanceTimersByTime(1000));
     expect(within(dialog).getByText('Closed now')).toBeTruthy();
+    expect(within(dialog).getByText(/Tue,? 3:30 AM IST/)).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe('0 places');
   });
 

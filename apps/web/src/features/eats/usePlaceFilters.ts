@@ -1,7 +1,21 @@
 import { PLACE_CATEGORIES, isOpenAt, type PlaceCategory } from '@campusquest/shared';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  createContext,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { playSfx } from '../../lib/audio';
-import { formatTime, type Place } from '../../lib/mockPlaces';
+import {
+  formatTime,
+  getPlacePrices,
+  isPrice,
+  TIME_PATTERN,
+  type Place,
+} from '../../lib/mockPlaces';
 
 export interface PlaceFilters {
   q: string;
@@ -11,7 +25,8 @@ export interface PlaceFilters {
   time: string;
 }
 
-export interface FilterablePlace extends Partial<Place> {
+export interface FilterablePlace extends Partial<Omit<Place, 'tags'>> {
+  tags?: readonly string[] | string;
   rating?: number | null;
   avgRating?: number | null;
 }
@@ -25,7 +40,6 @@ export const DEFAULT_PLACE_FILTERS: PlaceFilters = {
 };
 
 export const PRESET_3AM = '03:00';
-const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const IST_OFFSET_MS = 330 * 60_000;
 const FILTER_CHANGE = 'campusquest:filters';
 
@@ -39,22 +53,18 @@ export function buildIstTimestamp(time: string, referenceDate = new Date()): Dat
 }
 
 export function getPlaceMinPrice(place: FilterablePlace): number | null {
-  let lowest = Infinity;
-  for (const item of Array.isArray(place.items) ? place.items : []) {
-    if (item?.isAvailable !== false && Number.isFinite(item?.priceInr) && item.priceInr >= 0) {
-      lowest = Math.min(lowest, item.priceInr);
-    }
-  }
-  if (lowest < Infinity) return lowest;
-  const cost = place.avgCostForTwo;
-  return cost !== undefined && Number.isFinite(cost) && cost >= 0 ? cost : null;
+  return getPlacePrices(place)?.low ?? null;
+}
+
+function validRating(rating: unknown): rating is number {
+  return typeof rating === 'number' && rating >= 1 && rating <= 5;
 }
 
 export function getPlaceRating(place: FilterablePlace): number | null {
   // The API explicitly returns null for a place with no reviews.
   const rating =
     place.averageRating === undefined ? (place.rating ?? place.avgRating) : place.averageRating;
-  return typeof rating === 'number' && rating >= 1 && rating <= 5 ? rating : null;
+  return validRating(rating) ? rating : null;
 }
 
 function matchesSearch(place: FilterablePlace, words: string[]) {
@@ -64,7 +74,7 @@ function matchesSearch(place: FilterablePlace, words: string[]) {
     place.zone,
     place.address,
     place.category,
-    ...(Array.isArray(place.tags) ? place.tags : []),
+    ...(Array.isArray(place.tags) ? place.tags : [place.tags]),
     ...(Array.isArray(place.items) ? place.items : []).flatMap((item) => [
       item?.name,
       item?.category,
@@ -82,6 +92,9 @@ export interface FilterTime {
   label: string;
 }
 
+// Cards, Leaflet popups and the open detail sheet all read the same instant.
+export const FilterTimeContext = createContext<FilterTime | undefined>(undefined);
+
 function resolveTime(time: string, reference: Date): FilterTime | undefined {
   if (time === 'now') return { at: reference, label: 'now' };
   if (TIME_PATTERN.test(time)) {
@@ -90,7 +103,7 @@ function resolveTime(time: string, reference: Date): FilterTime | undefined {
 }
 
 export function statusAt(place: Pick<FilterablePlace, 'hours'>, time: FilterTime) {
-  if (!place.hours?.length) return 'Hours unlisted';
+  if (!Array.isArray(place.hours) || !place.hours.length) return 'Hours unlisted';
   try {
     return isOpenAt(place.hours, time.at) ? 'Open' : 'Closed';
   } catch {
@@ -100,7 +113,7 @@ export function statusAt(place: Pick<FilterablePlace, 'hours'>, time: FilterTime
 }
 
 export function filterPlaces<T extends FilterablePlace>(
-  places: readonly T[],
+  places: readonly (T | null | undefined)[],
   filters: PlaceFilters,
   referenceDate = new Date(),
 ): T[] {
@@ -108,7 +121,8 @@ export function filterPlaces<T extends FilterablePlace>(
   const words = q.trim().toLowerCase().split(/\s+/);
   const target = resolveTime(time, referenceDate);
 
-  return places.filter((place) => {
+  return places.filter((place): place is T => {
+    if (!place) return false;
     if (category !== 'all' && place.category !== category) return false;
     if (words[0] && !matchesSearch(place, words)) return false;
     if (maxPrice !== null && (getPlaceMinPrice(place) ?? Infinity) > maxPrice) return false;
@@ -117,29 +131,38 @@ export function filterPlaces<T extends FilterablePlace>(
   });
 }
 
-export function parseFiltersFromSearch(search: string): PlaceFilters {
-  const params = new URLSearchParams(search);
-  const category = params.get('category')?.trim().toLowerCase();
-  const price = params.get('maxPrice')?.trim() ?? '';
-  const rating = params.get('minRating')?.trim() ?? '';
-  const time = params.get('time')?.trim().toLowerCase() ?? '';
-  const maxPrice = Number(price);
-  const minRating = Number(rating);
-
+function normalizeFilters(
+  input: Omit<PlaceFilters, 'category'> & { category: string },
+): PlaceFilters {
+  const { q, category, maxPrice, minRating, time } = input;
   return {
-    q: params.get('q')?.trim() ?? '',
+    q: q.includes('\uFFFD') ? '' : q.trim(),
     category: PLACE_CATEGORIES.find((value) => value === category) ?? 'all',
-    maxPrice: /^\d+$/.test(price) && Number.isSafeInteger(maxPrice) ? maxPrice : null,
-    minRating: /^\d+(\.\d+)?$/.test(rating) && minRating >= 1 && minRating <= 5 ? minRating : null,
+    maxPrice: maxPrice !== null && isPrice(maxPrice) ? maxPrice : null,
+    minRating: validRating(minRating) ? minRating : null,
     time: time === 'now' || TIME_PATTERN.test(time) ? time : 'any',
   };
+}
+
+export function parseFiltersFromSearch(search: string): PlaceFilters {
+  const params = new URLSearchParams(search);
+  const read = (key: keyof PlaceFilters) => params.get(key)?.trim() ?? '';
+  const price = read('maxPrice');
+  const rating = read('minRating');
+  return normalizeFilters({
+    q: read('q'),
+    category: read('category').toLowerCase(),
+    maxPrice: /^\d+$/.test(price) ? Number(price) : null,
+    minRating: /^\d+(\.\d+)?$/.test(rating) ? Number(rating) : null,
+    time: read('time').toLowerCase(),
+  });
 }
 
 export function serializeFiltersToSearch(filters: PlaceFilters, existingSearch = ''): string {
   const params = new URLSearchParams(existingSearch);
   for (const key of Object.keys(DEFAULT_PLACE_FILTERS)) params.delete(key);
-  const { q, category, maxPrice, minRating, time } = filters;
-  if (q.trim()) params.set('q', q.trim());
+  const { q, category, maxPrice, minRating, time } = normalizeFilters(filters);
+  if (q) params.set('q', q);
   if (category !== 'all') params.set('category', category);
   if (maxPrice !== null) params.set('maxPrice', String(maxPrice));
   if (minRating !== null) params.set('minRating', String(minRating));
@@ -217,6 +240,7 @@ function useFilterClock(time: string) {
 export function usePlaceFilters<T extends FilterablePlace>(places: readonly T[]) {
   const [filters, setFilters] = useState(readFilters);
   const [editingTime, setEditingTime] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const clock = useFilterClock(filters.time);
 
@@ -245,6 +269,7 @@ export function usePlaceFilters<T extends FilterablePlace>(places: readonly T[])
   function clearFilters() {
     playSfx('click');
     setFilters(DEFAULT_PLACE_FILTERS);
+    setMobileOpen(false);
     setEditingTime(false);
     searchRef.current?.focus();
   }
@@ -261,6 +286,15 @@ export function usePlaceFilters<T extends FilterablePlace>(places: readonly T[])
   return {
     filteredPlaces,
     filterTime,
-    controls: { filters, update, clearFilters, searchRef, editingTime, setEditingTime },
+    controls: {
+      filters,
+      update,
+      clearFilters,
+      searchRef,
+      editingTime,
+      setEditingTime,
+      mobileOpen,
+      setMobileOpen,
+    },
   };
 }

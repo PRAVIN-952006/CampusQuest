@@ -3,16 +3,14 @@ import { useEffect, useMemo, useRef } from 'react';
 import { Marker, Popup } from 'react-leaflet';
 import { formatPriceRange, type Place } from '../../lib/mockPlaces';
 import { PlaceBadges } from '../eats/PlaceCard';
-import type { FilterTime } from '../eats/usePlaceFilters';
 import { buildCategoryMarkerHtml, getMarkerAriaLabel } from './mapHelpers';
 
 export interface CategoryMarkerProps {
   place: Place;
-  filterTime?: FilterTime;
   onSelectPlace: (place: Place) => void;
 }
 
-export default function CategoryMarker({ place, filterTime, onSelectPlace }: CategoryMarkerProps) {
+export default function CategoryMarker({ place, onSelectPlace }: CategoryMarkerProps) {
   const markerRef = useRef<LeafletMarker | null>(null);
   const ariaLabel = getMarkerAriaLabel(place);
   const priceRange = formatPriceRange(place);
@@ -58,7 +56,7 @@ export default function CategoryMarker({ place, filterTime, onSelectPlace }: Cat
       >
         <div className="campus-popup-body" data-place-category={place.category}>
           <div className="campus-popup-meta">
-            <PlaceBadges place={place} filterTime={filterTime} />
+            <PlaceBadges place={place} />
           </div>
           <p className="campus-popup-name">{place.name}</p>
           <p className="campus-popup-price">{priceRange}</p>

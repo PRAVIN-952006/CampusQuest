@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mockPlaces } from '../../lib/mockPlaces';
+import { formatPriceRange, mockPlaces } from '../../lib/mockPlaces';
 import {
   DEFAULT_PLACE_FILTERS as defaults,
   PRESET_3AM,
@@ -61,8 +61,12 @@ describe('search and combined filters', () => {
     const q = 'c++ & 50% [veg]?';
     const search = serializeFiltersToSearch({ ...defaults, q });
     expect(parseFiltersFromSearch(search).q).toBe(q);
-    expect(filterPlaces([{}, tagged], parseFiltersFromSearch(search))).toEqual([tagged]);
+    expect(filterPlaces([null, undefined, {}, tagged], parseFiltersFromSearch(search))).toEqual([
+      tagged,
+    ]);
     expect(filterPlaces([tagged], { ...defaults, q: '.*' })).toEqual([]);
+    const singleTag = { tags: 'late-night' };
+    expect(filterPlaces([singleTag], { ...defaults, q: 'Late' })).toEqual([singleTag]);
   });
 
   it('requires all five criteria on the same place, including exact price and rating limits', () => {
@@ -101,6 +105,17 @@ describe('search and combined filters', () => {
     expect(filterPlaces(places, { ...defaults, maxPrice: 150 })).toEqual(costs.slice(0, 4));
   });
 
+  it('shows the same whole-rupee prices it filters, even when the cheapest item sells out', () => {
+    const items = canteen.items.map((item) => ({ ...item, isAvailable: item.priceInr !== 30 }));
+    const cafe = { ...canteen, items };
+    expect(formatPriceRange(cafe)).toBe('₹45–₹50');
+    expect(filterPlaces([cafe], { ...defaults, maxPrice: 44 })).toEqual([]);
+    expect(filterPlaces([cafe], { ...defaults, maxPrice: 45 })).toEqual([cafe]);
+    for (const avgCostForTwo of [0.5, 10001, Infinity]) {
+      expect(getPlaceMinPrice({ avgCostForTwo })).toBeNull();
+    }
+  });
+
   it('prefers the API average and excludes missing or invalid reviews only with an active minimum', () => {
     expect(getPlaceRating({ averageRating: 3, rating: 5 })).toBe(3);
     expect(getPlaceRating({ averageRating: null, rating: 5 })).toBeNull();
@@ -129,6 +144,16 @@ describe('IST hours', () => {
     expect(filterPlaces(mockPlaces, filters, sunday)).toEqual([canteen, clinic]);
     expect(filterPlaces(mockPlaces, filters, tuesday)).toEqual([canteen, clinic]);
     expect(filterPlaces([clinic], { ...defaults, time: '23:59' }, sunday)).toEqual([clinic]);
+  });
+
+  it('uses the previous Saturday at the Sunday boundary, even with no Sunday row', () => {
+    const late = {
+      hours: [{ dayOfWeek: 6, openTime: '23:30', closeTime: '03:01', crossesMidnight: true }],
+    };
+    const sunday = new Date('2026-12-26T21:30:00Z');
+    expect(filterPlaces([late], { ...defaults, time: 'now' }, sunday)).toEqual([late]);
+    expect(filterPlaces([late], { ...defaults, time: PRESET_3AM }, sunday)).toEqual([late]);
+    expect(filterPlaces([late], { ...defaults, time: '03:01' }, sunday)).toEqual([]);
   });
 
   it('honors inclusive opening, exclusive closing and malformed or closed rows', () => {
@@ -165,12 +190,23 @@ describe('query strings', () => {
   });
 
   it.each([
+    '?q=%E0%A4%A&maxPrice=10001&minRating=Infinity&time=00:60',
+    '?maxPrice=4.5&minRating=.5&time=24:00',
     '?q=++&category=unknown&maxPrice=-50&minRating=9&time=25:99',
     '?maxPrice=1e2&minRating=NaN&time=midnight',
     '?maxPrice=&minRating=0&time=3:00',
     '?maxPrice=9999999999999999999999&minRating=4stars&time=%ZZ',
   ])('drops invalid values in %s', (search) => {
     expect(parseFiltersFromSearch(search)).toEqual(defaults);
+  });
+
+  it('omits invalid outgoing values and collapses duplicate keys without losing valid limits', () => {
+    const invalid = { ...defaults, time: '2:30', maxPrice: -1, minRating: NaN };
+    expect(serializeFiltersToSearch(invalid, '?ref=campus&time=now')).toBe('?ref=campus');
+    const query = '?q=chai&q=stale&minRating=5&maxPrice=10000&category=food';
+    expect(serializeFiltersToSearch(parseFiltersFromSearch(query), query)).toBe(
+      '?q=chai&category=food&maxPrice=10000&minRating=5',
+    );
   });
 
   it('keeps a zero budget distinct from an unrestricted budget', () => {

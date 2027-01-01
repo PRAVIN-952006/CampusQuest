@@ -1,4 +1,4 @@
-import type { CreatePlaceInput, PlaceItemInput } from '@campusquest/shared';
+import { placeItemSchema, type CreatePlaceInput, type PlaceItemInput } from '@campusquest/shared';
 
 export interface Place extends Required<CreatePlaceInput> {
   slug: string;
@@ -210,27 +210,30 @@ export const mockPlaces: Place[] = [
   },
 ];
 
-const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
+export const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+// Keep the displayed range and the budget filter on the same whole-rupee schema.
+export function isPrice(value: unknown): value is number {
+  return placeItemSchema.shape.priceInr.safeParse(value).success;
+}
+
+export function getPlacePrices(place: Partial<Pick<Place, 'items' | 'avgCostForTwo'>>) {
+  const prices = (Array.isArray(place?.items) ? place.items : [])
+    .filter((item) => item?.isAvailable !== false)
+    .map((item) => item?.priceInr)
+    .filter(isPrice);
+
+  if (prices.length) return { low: Math.min(...prices), high: Math.max(...prices), forTwo: false };
+  const cost = place?.avgCostForTwo;
+  return isPrice(cost) ? { low: cost, high: cost, forTwo: true } : null;
+}
 
 export function formatPriceRange(place: Place): string {
-  const validPrices = (Array.isArray(place?.items) ? place.items : [])
-    .map((item) => item?.priceInr)
-    .filter(
-      (price): price is number => typeof price === 'number' && Number.isFinite(price) && price >= 0,
-    );
-
-  if (!validPrices.length) {
-    const avg = place?.avgCostForTwo;
-    if (avg === 0) return 'Free';
-    if (typeof avg === 'number' && Number.isFinite(avg) && avg > 0) {
-      return `₹${avg} for two`;
-    }
-    return 'Price unlisted';
-  }
-
-  const low = Math.min(...validPrices);
-  const high = Math.max(...validPrices);
-  if (low === 0 && high === 0) return 'Free';
+  const range = getPlacePrices(place);
+  if (!range) return 'Price unlisted';
+  const { low, high, forTwo } = range;
+  if (high === 0) return 'Free';
+  if (forTwo) return `₹${low} for two`;
   return low === high ? `₹${low}` : `₹${low}–₹${high}`;
 }
 

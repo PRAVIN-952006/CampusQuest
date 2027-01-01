@@ -6,15 +6,8 @@ import sign from '../../../../../assets/sprites/campus-signpost.png';
 import cat from '../../../../../assets/sprites/campus-cat.png';
 import scroll from '../../../../../assets/sprites/quest-scroll.png';
 import PixelIcon from '../../components/PixelIcon';
-import {
-  days,
-  formatTime,
-  formatPriceRange,
-  sampleTimeLabel,
-  type Place,
-} from '../../lib/mockPlaces';
-import { PlaceBadges } from './PlaceCard';
-import type { FilterTime } from './usePlaceFilters';
+import { days, formatTime, formatPriceRange, type Place } from '../../lib/mockPlaces';
+import { PlaceBadges, PlaceTimeLabel } from './PlaceCard';
 
 function timeRange(row: PlaceHourInput | undefined) {
   if (!row) return 'Not listed';
@@ -64,12 +57,12 @@ function PlaceHeader({ place }: { place: Place }) {
   );
 }
 
-function PlaceDetails({ place, filterTime }: { place: Place; filterTime?: FilterTime }) {
+function PlaceDetails({ place }: { place: Place }) {
   return (
     <>
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <PlaceBadges place={place} filterTime={filterTime} />
+          <PlaceBadges place={place} />
           <strong>{formatPriceRange(place)}</strong>
         </div>
         <h2 id="place-title" className="my-2 font-body text-2xl leading-tight font-bold">
@@ -94,11 +87,9 @@ function PlaceDetails({ place, filterTime }: { place: Place; filterTime?: Filter
             <path d="M4 0h8v2h2v2h2v8h-2v2h-2v2H4v-2H2v-2H0V4h2V2h2zM4 4H2v8h2v2h8v-2h2V4h-2V2H4zM7 4h2v4h3v2H7z" />
           </svg>
           Hours
-          {!filterTime && (
-            <span className="ml-auto font-body text-xs font-medium text-muted">
-              {sampleTimeLabel}
-            </span>
-          )}
+          <span className="ml-auto font-body text-xs font-medium text-muted">
+            <PlaceTimeLabel />
+          </span>
         </h3>
         <OpeningHours hours={place.hours} />
       </section>
@@ -140,10 +131,9 @@ function PlaceDetails({ place, filterTime }: { place: Place; filterTime?: Filter
 interface SheetProps {
   ref?: Ref<HTMLDialogElement>;
   place: Place | null;
-  filterTime?: FilterTime;
 }
 
-export default function PlaceDetailSheet({ ref, place, filterTime }: SheetProps) {
+export default function PlaceDetailSheet({ ref, place }: SheetProps) {
   const content = useRef<HTMLDivElement>(null);
 
   return (
@@ -171,7 +161,7 @@ export default function PlaceDetailSheet({ ref, place, filterTime }: SheetProps)
             className="place-info flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6"
             tabIndex={0}
           >
-            <PlaceDetails place={place} filterTime={filterTime} />
+            <PlaceDetails place={place} />
           </div>
           <footer className="place-actions grid grid-cols-2 gap-3 border-t-2 border-pixel bg-surface p-3 sm:p-4">
             <button type="button" disabled>

@@ -11,7 +11,7 @@ import { playSfx } from '../../lib/audio';
 import { mockPlaces, type Place } from '../../lib/mockPlaces';
 import FilterBar from '../eats/FilterBar';
 import PlaceDetailSheet from '../eats/PlaceDetailSheet';
-import { usePlaceFilters } from '../eats/usePlaceFilters';
+import { FilterTimeContext, usePlaceFilters } from '../eats/usePlaceFilters';
 import '../eats/eats.css';
 import CategoryMarker from './CategoryMarker';
 import {
@@ -99,50 +99,54 @@ export default function MapPage(_props: MapPageProps) {
         </div>
         <p role="status" className="min-w-0 flex-1 text-right text-sm font-bold text-muted">
           {filterTime && (
-            <span className="block text-xs text-balance">Open {filterTime.label} </span>
+            <span className="sr-only text-xs text-balance sm:not-sr-only sm:block">
+              Open {filterTime.label}{' '}
+            </span>
           )}
           {filteredPlaces.length} {filteredPlaces.length === 1 ? 'pin' : 'pins'}
         </p>
       </div>
 
       {/* Keep Leaflet mounted and sized so clearing filters preserves zoom and position. */}
-      <div className="grid grid-cols-1">
-        {empty && (
-          <EmptyStateCard
-            view="map"
-            className="col-start-1 row-start-1 self-start"
-            actionLabel="Clear search and filters"
-            onAction={controls.clearFilters}
-          />
-        )}
-        <RetroCard
-          inert={empty}
-          className={`map-frame col-start-1 row-start-1 p-0 ${empty ? 'invisible' : ''}`}
-        >
-          <div className="campus-map">
-            <MapContainer
-              ref={mapRef}
-              center={[CAMPUS_VIEW.lat, CAMPUS_VIEW.lng]}
-              zoom={CAMPUS_VIEW.zoom}
-              minZoom={MAP_MIN_ZOOM}
-              maxZoom={MAP_MAX_ZOOM}
-              scrollWheelZoom
-            >
-              <TileLayer url={OSM_TILE_URL} attribution={OSM_ATTRIBUTION} maxZoom={MAP_MAX_ZOOM} />
-              {filteredPlaces.map((place) => (
-                <PlaceMarker
-                  key={place.slug}
-                  place={place}
-                  filterTime={filterTime}
-                  onSelectPlace={showPlace}
+      <FilterTimeContext value={filterTime}>
+        <div className="grid grid-cols-1">
+          {empty && (
+            <EmptyStateCard
+              view="map"
+              description="No places match these filters. Try another time or clear filters to see all pins."
+              className="col-start-1 row-start-1 self-start"
+              actionLabel="Clear search and filters"
+              onAction={controls.clearFilters}
+            />
+          )}
+          <RetroCard
+            inert={empty}
+            className={`map-frame col-start-1 row-start-1 p-0 ${empty ? 'invisible' : ''}`}
+          >
+            <div className="campus-map">
+              <MapContainer
+                ref={mapRef}
+                center={[CAMPUS_VIEW.lat, CAMPUS_VIEW.lng]}
+                zoom={CAMPUS_VIEW.zoom}
+                minZoom={MAP_MIN_ZOOM}
+                maxZoom={MAP_MAX_ZOOM}
+                scrollWheelZoom
+              >
+                <TileLayer
+                  url={OSM_TILE_URL}
+                  attribution={OSM_ATTRIBUTION}
+                  maxZoom={MAP_MAX_ZOOM}
                 />
-              ))}
-            </MapContainer>
-          </div>
-        </RetroCard>
-      </div>
+                {filteredPlaces.map((place) => (
+                  <PlaceMarker key={place.slug} place={place} onSelectPlace={showPlace} />
+                ))}
+              </MapContainer>
+            </div>
+          </RetroCard>
+        </div>
 
-      <PlaceDetailSheet ref={sheet} place={selected} filterTime={filterTime} />
+        <PlaceDetailSheet ref={sheet} place={selected} />
+      </FilterTimeContext>
     </section>
   );
 }

@@ -36,8 +36,7 @@
   outline-offset: 2px;
 }
 
-.filter-pill[aria-pressed='true'],
-.filter-clear:hover,
+.filter-bar .filter-clear:hover,
 .place-close {
   background: var(--sunlight);
   color: var(--on-sunlight);
@@ -248,44 +247,18 @@ html:has(.place-sheet[open]) {
   border-color: color-mix(in srgb, var(--muted) 38%, transparent);
 }
 
-.filter-pill {
-  display: inline-flex;
-  align-items: center;
+.filter-bar .cq-chip {
   justify-content: center;
+  min-width: 44px;
+  padding: 0.3rem 0.55rem;
+  font-size: 0.8rem;
   gap: 0.35rem;
-  min-height: 44px;
-  padding: 0.35rem 0.65rem;
-  border: 2px solid var(--pixel);
+}
+
+.filter-bar :is(.filter-toggle, .filter-clear) {
+  padding-inline: 0.45rem;
+  font-size: 0.58rem;
   background: var(--surface);
-  color: var(--ink);
-  font-size: 0.825rem;
-  font-weight: 700;
-  line-height: 1.2;
-  cursor: pointer;
-  transition:
-    background-color 120ms ease,
-    box-shadow 80ms ease,
-    translate 80ms ease;
-}
-
-.filter-pill:hover {
-  box-shadow: 2px 2px var(--pixel);
-}
-
-.filter-pill:active {
-  translate: 1px 1px;
-  box-shadow: 1px 1px var(--pixel);
-}
-
-.filter-pill:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.filter-toggle {
-  font-size: 0.6rem;
-  padding-inline: 0.5rem;
-  background: var(--card);
 }
 
 .filter-badge {
@@ -296,27 +269,8 @@ html:has(.place-sheet[open]) {
   line-height: 1;
 }
 
-.filter-clear {
-  gap: 0.5rem;
-  font-size: 0.58rem;
-  box-shadow: 2px 2px var(--shadow);
-}
-
 @media (width >= 40rem) {
-  .filter-toggle {
+  .filter-bar .filter-toggle {
     display: none;
-  }
-}
-
-@media (width < 40rem) {
-  .filter-panel .filter-pill {
-    padding: 0.3rem 0.55rem;
-    font-size: 0.78rem;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .filter-pill {
-    transition: none;
   }
 }
