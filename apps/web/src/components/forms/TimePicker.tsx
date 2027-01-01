@@ -129,6 +129,9 @@ export function TimePicker({
 
     if (digits.length === 0) {
       setHour('');
+      if (minuteDraftRef.current === '' && value !== '') {
+        onChange('');
+      }
       return;
     }
 
@@ -156,6 +159,9 @@ export function TimePicker({
 
     if (digits.length === 0) {
       setMinute('');
+      if (hourDraftRef.current === '' && value !== '') {
+        onChange('');
+      }
       return;
     }
 
